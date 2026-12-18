@@ -166,6 +166,21 @@ class _Loop:
         return True
 
 
+class Performed(list):
+    """Every access performed, in order: `(access, result, by)`. When `sink` is set, each entry is also handed to it
+    the moment it is appended, so that it reaches the disk at once (DESIGN.md decision 41). The stepper of a program
+    appends to the same list, by `program <argv[0]>`."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sink: Callable[[tuple[Access, Result, str]], None] | None = None
+
+    def append(self, entry: tuple[Access, Result, str]) -> None:  # type: ignore[override]
+        super().append(entry)
+        if self.sink is not None:
+            self.sink(entry)
+
+
 class Execution:
     """The execution plane of one call."""
 
@@ -177,7 +192,7 @@ class Execution:
         #: Every access performed, in the order it was performed: (access, result, by whom: "engine" or "tool").
         #: The engine performs reads only, at the tool's own place; every write here was performed by the tool
         #: itself (R5).
-        self.performed: list[tuple[Access, Result, str]] = []
+        self.performed: Performed = Performed()
         #: Set once the call is refused: from then on every stop raises it again and performs nothing.
         self.refused: Refused | None = None
         #: What did not go as forecast (D6): a real access that differs from its record, a record that was not made,

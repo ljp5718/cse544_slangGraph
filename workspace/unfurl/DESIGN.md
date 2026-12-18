@@ -783,7 +783,50 @@ time of use, TOCTOU).
       - pinning only what was analysed (T9).
     - Built in Phase D (§9).
 
-Open points (loop.md §14), after decisions 27-40: none. The tie-break among
+Decision 41 came on 2026-12-18, from reading a kept session folder. What a call actually did was only in memory,
+nothing recorded how a call ended, and the exit handler removed the files exactly when something had gone wrong.
+
+41. **What happened is written as it happens, and kept when something goes wrong** (the user, 2026-12-18: "can we
+    also write this 'what actually happened' as a file to disk?" and "can we ensure all logs are written to disk in
+    case of exceptions or errors so we can actually understand even partially what was done?").
+    - **`performed.jsonl`**, a new file in the session folder. It has one line per access performed, appended the
+      moment the access is performed, in order. The fields are:
+      - `call`: the call's number in the session;
+      - `n`: the access's place in that call;
+      - `tool` and `user`;
+      - `by`: `engine`, `tool`, or `program <argv[0]>`;
+      - `action`, `object` and `where`;
+      - `ok`, and `error` (the exception's type and message) when the access failed.
+
+      What an access returned is not written. The log's rule holds: it keeps names and the first bytes of data,
+      never pinned content.
+    - **Two new events in `log.jsonl`:**
+      - `call`, when a call starts: its number, tool, user and arguments;
+      - `end`, when it finishes, on every path, an exception included: how it ended (`returned`, `refused before
+        running`, `refused at a stop`, `raised`), the reason, the error, and how many questions and accesses it
+        had.
+
+      A `call` with no `end` was cut off, for example by `SIGKILL`.
+    - **Kept when something went wrong.** Something went wrong when:
+      - a call raised;
+      - the engine failed (`engine error`);
+      - slangGraph refused a call unfurl had allowed;
+      - or the program ends with an uncaught exception.
+
+      Then ending the session (`store.end()`, `executor.close()`, or the exit handler) does not remove its files. It
+      writes a `kept` event with the reason, prints the folder's path, and leaves the folder. A session where nothing
+      went wrong is removed at its end, as before (decisions 21, 22), and `--keep` keeps any session. A refusal (a
+      no, a forbid) is not something going wrong.
+    - Nothing reads these files back. They are for a person reviewing the run, and a kept `permits.cedar` grants
+      nothing to a later session.
+    - Each line is appended at once (`O_APPEND`, no buffer), so a program that dies leaves everything written up to
+      that moment. A failure to write a line is noted among the call's defects and never stops the tool.
+    - The store writes all its files outside any watched context, so a monitor watching the tool (recording or
+      enforcing) never sees these writes as the tool's, and never refuses them.
+    - The folder `artifacts/<n>-<tool>` now carries the call's number, the same `call` as in both files, so a call
+      refused before slangGraph's check leaves a gap in the folder numbers.
+
+Open points (loop.md §14), after decisions 27-41: none. The tie-break among
 ready questions stays replaceable (decision 18); the choice of which read is
 fetched first went with decision 39.
 

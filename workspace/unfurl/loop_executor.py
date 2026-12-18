@@ -225,6 +225,11 @@ class LoopHostExecutor:
         if runnable is None:
             outcome = Outcome(name, args, end="refused before running", reason=f"unknown tool {name!r}")
             self.reports.append(LoopReport(name, args, outcome, reason=outcome.reason))
+            # Every call has a `call` and an `end` event (decision 41), this one too.
+            number = self.store.next_call()
+            who = {"call": number, "tool": name, "user": principal.user_id}
+            self.store.log({"event": "call", "args": args, **who})
+            self.store.log({"event": "end", "end": outcome.end, "reason": outcome.reason, "questions": 0, "performed": 0, **who})
             raise HostExecutionDenied(f"unfurl:unknown_tool:{name}")
         if self._closed:
             outcome = Outcome(name, args, end="refused before running", reason="the session has ended")
@@ -249,19 +254,31 @@ class LoopHostExecutor:
         engine_call.outcome.questions = list(engine_call.decisions.questions)
         engine_call.outcome.S = engine_call.loop.S
         report.granted = engine_call.granted()
+        # From here the call's `end` event is written on every path (decision 41): by `engine_call.run()` once the
+        # tool has started, and here otherwise. slangGraph refusing a call the loop allowed is something gone wrong.
         try:
             executor, bound_call, authorizer, dispatcher = self._hand_to_slanggraph(call, who, name, report, engine_call)
         except HostExecutionDenied as exc:
             self._denied(report, exc)
+            engine_call.finish(trouble=f"slangGraph refused a call the loop had allowed: {exc}")
+            raise
+        except BaseException as exc:
+            engine_call.finish(error=exc)
             raise
         try:
             return executor.invoke(principal, bound_call, constraints)
         except HostExecutionDenied as exc:
             if not dispatcher.started:
                 self._denied(report, exc)
+                engine_call.finish(trouble=f"slangGraph refused a call the loop had allowed: {exc}")
+            raise
+        except BaseException as exc:
+            if not dispatcher.started:
+                engine_call.finish(error=exc)
             raise
         finally:
-            self._keep_artifacts(authorizer, name)
+            self._keep_artifacts(authorizer, name, engine_call.number)
+            engine_call.finish()
 
     async def ainvoke(self, principal: Any, call: Any, constraints: Sequence[Any]) -> HostExecutionResult:
         return await asyncio.to_thread(self.invoke, principal, call, constraints)
@@ -270,7 +287,8 @@ class LoopHostExecutor:
         return True
 
     def close(self) -> None:
-        """End the session: its permits, lines, classes, log and artifacts are removed."""
+        """End the session: its permits, lines, classes, log and artifacts are removed, unless something went wrong
+        in it; then they are kept for review (decision 41, `SessionStore.end`)."""
         self._closed = True
         self.store.end()
 
@@ -353,10 +371,11 @@ class LoopHostExecutor:
         report.outcome.end = "refused before running"
         report.outcome.reason = report.outcome.reason or report.reason
 
-    def _keep_artifacts(self, authorizer: CedarObjectAuthorizer, name: str) -> None:
-        """Copy slangGraph's bundles into the session's folder, then remove the authorizer's own folder."""
+    def _keep_artifacts(self, authorizer: CedarObjectAuthorizer, name: str, call: int | None) -> None:
+        """Copy slangGraph's bundles into the session's folder, then remove the authorizer's own folder. The folder
+        carries the call's number, the `call` of the log (decision 41)."""
         try:
-            number = next(self._numbers)
+            number = call if call is not None else next(self._numbers)
             root = self.store.root
             if root.exists():
                 (root / "artifacts").mkdir(mode=0o700, exist_ok=True)

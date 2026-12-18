@@ -237,7 +237,8 @@ would run the code before it again ([loop.md](loop.md) §3.1).
 | `permits.cedar` | one permit per yes, and the `call` permits, as Cedar text | `add` |
 | `lines.jsonl` | one manifest line per yes, as fields (`tool`, `cls`, `op`, `obj`, `where`) | `add` |
 | `classes.slp` | the class blocks declared so far | `declare` |
-| `log.jsonl` | every event the loop logs, strings cut to 200 characters | `log` |
+| `log.jsonl` | every event the loop logs, strings cut to 200 characters: each call's `call` and `end` events, verdicts, questions, answers, refusals, and `kept` when the folder is kept (decision 41) | `log` |
+| `performed.jsonl` | one line per access performed, appended the moment it is performed: `call`, `n`, `by` (`engine`, `tool`, `program <argv[0]>`), `action`, `object`, `where`, `ok`, and `error` when it failed. What an access returned is never written. (decision 41) | `performed`, called by `engine.Call` |
 
 ([session.py:44](../session.py#L44)). The loop decides from the permits (`permits_text`) and **never from the
 stored lines**. `manifest_text` is for a reviewer and for checking with slangGraph.
@@ -257,8 +258,11 @@ or session name is ever put in a path (`Paths.test_no_user_or_session_text_in_an
 | `declare(class_block)` ([session.py:129](../session.py#L129)) | keep one `class` block (a domain class). Declaring the same text again is ignored; a different text for the same name raises `ValueError`. |
 | `classes_text()` ([session.py:146](../session.py#L146)) | the declared blocks |
 | `manifest_text(tool)` ([session.py:150](../session.py#L150)) | the stored lines of one tool as a manifest, and the bindings of its variables |
-| `log(event)` ([session.py:169](../session.py#L169)) | append one JSON line; a string value is cut to 200 characters; after `end()` it does nothing |
-| `end()` ([session.py:184](../session.py#L184)) | remove everything the session kept, on disk and in memory. Calling it again does nothing. |
+| `log(event)` ([session.py:194](../session.py#L194)) | append one JSON line; a string value is cut to 200 characters; after `end()` it does nothing |
+| `performed(entry)` ([session.py:198](../session.py#L198)) | the same, to `performed.jsonl` |
+| `next_call()` ([session.py:202](../session.py#L202)) | the number of the call that starts now: 1, 2, ... in this session |
+| `note_trouble(reason)` ([session.py:208](../session.py#L208)) | something went wrong; `end()` will keep the folder. The first reason is the one kept. |
+| `end()` ([session.py:229](../session.py#L229)) | remove everything the session kept, on disk and in memory, unless something went wrong (§4.4). Calling it again does nothing. |
 
 `manifest_text` for E3 after one yes (output of 2026-12-08), with `bindings`
 `{'unfurl_1': '/srv/data/a.csv'}`:
@@ -294,9 +298,20 @@ The store has a lock, so it can be used from more than one thread.
 ### 4.4 The end of the session
 
 `end()` empties the store, and removes the folder if it was temporary. For a folder the caller
-gave, only the four files written here are removed, and the folder if that leaves it empty
-([session.py:184](../session.py#L184)). It is registered with `atexit`, so a temporary folder is removed when
+gave, only the files written here are removed, and the folder if that leaves it empty
+([session.py:229](../session.py#L229)). It is registered with `atexit`, so a temporary folder is removed when
 the process ends. After `end()`, `add` and `declare` raise `RuntimeError`, and `log` does nothing.
+
+**Kept when something went wrong** (decision 41). Something went wrong when:
+- a call raised;
+- the engine failed;
+- slangGraph refused a call the loop had allowed;
+- or the program is ending with an uncaught exception (`sys.last_exc`, seen from the exit handler).
+
+Then `end()` lets go of what is in memory but leaves the folder. It logs a `kept` event with the reason and
+prints the folder's path on standard error. A refusal is not something going wrong. `SessionStore(keep_on_error=
+False)` turns this off for one store; `session.KEEP_ON_ERROR` is the default, and the test suite sets it to `False`
+(`tests/__init__.py`).
 
 ### 4.5 What it does not do
 

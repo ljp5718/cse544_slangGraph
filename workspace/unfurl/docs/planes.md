@@ -121,6 +121,8 @@ forecast, or the forecast record had no resource value yet (decision 34). It rai
 - `_refuse(reason)` ([decide.py:313](../decide.py#L313)) sets `refused`, logs it and raises it.
 - Every verdict (marked `peek` when it came from `_peek`), question, answer and
   refusal is written to the session log ([decide.py:267](../decide.py#L267), [decide.py:317](../decide.py#L317)).
+- Around them, `engine.Call` writes each call's `call` and `end` events, and every access the execution plane
+  performs goes to `performed.jsonl` the moment it is performed (`execute.Performed`; DESIGN.md decision 41).
 
 ### 2.7 What it does not do
 

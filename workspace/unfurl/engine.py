@@ -95,12 +95,32 @@ class Call:
         self.execution = Execution(None)
         self.loop = Loop(fn, self.args, self.tool, self.decisions, self.execution)
         self.execution.peer = self.loop
+        #: The call's number in the session, set when it begins: `call` in `log.jsonl` and `performed.jsonl`.
+        self.number: int | None = None
+        # Every access performed reaches `performed.jsonl` the moment it is performed (decision 41).
+        self.execution.performed.sink = self._performed
         self._begun = False
         self._ran = False
+        self._finished = False
+
+    @property
+    def store(self) -> object:
+        """The session store, always the decision plane's: a caller that puts it out of a watched context
+        (`failure_analysis.watching`) puts the call's own writes out of it too."""
+        return self.decisions.store
 
     def begin(self) -> bool:
         """Settle before the tool runs (loop.md §3). False when the call is refused before running."""
         self._begun = True
+        self._start()
+        try:
+            return self._settle()
+        except BaseException as exc:  # an interrupt, or an error outside the fail-closed paths: logged, passed on
+            self._collect()
+            self.finish(error=exc)
+            raise
+
+    def _settle(self) -> bool:
         try:
             twin.twin_of(self.fn)
         except twin.TwinError as exc:
@@ -109,6 +129,7 @@ class Call:
             self.outcome.end = "refused before running"
             self.outcome.reason = f"not twinnable: {exc}"
             self._collect()
+            self.finish()
             return False
         try:
             self.loop.begin()
@@ -116,12 +137,14 @@ class Call:
             self.outcome.end = "refused before running"
             self.outcome.reason = refused.reason
             self._collect()
+            self.finish()
             return False
         except Exception as exc:  # noqa: BLE001 - an error of the engine, not of the tool: fail closed (decision 1)
             self.outcome.end = "refused before running"
             self.outcome.reason = f"engine error: {type(exc).__name__}: {exc}"
             self.outcome.error = exc
             self._collect()
+            self.finish()
             return False
         return True
 
@@ -169,7 +192,12 @@ class Call:
             self.outcome.end = "raised"
             self.outcome.error = exc
             self.outcome.reason = f"{type(exc).__name__}: {exc}"
+        except BaseException as exc:  # an interrupt or an exit inside the tool: logged as the call's end, passed on
+            self._collect()
+            self.finish(error=exc)
+            raise
         self._collect()
+        self.finish()
         return self.outcome
 
     def _collect(self) -> None:
@@ -177,6 +205,72 @@ class Call:
         self.outcome.performed = list(self.execution.performed)
         self.outcome.defects = list(self.execution.defects)
         self.outcome.S = self.loop.S
+
+    # ---- what reaches the disk (DESIGN.md decision 41)
+    def finish(self, error: BaseException | None = None, trouble: str | None = None) -> None:
+        """Log how the call ended, once, whatever path ended it, and tell the store if something went wrong.
+
+        Something went wrong when the tool raised, when the engine failed, when the caller says so (`trouble`: slangGraph
+        refused a call the loop had allowed), or when the call was cut off by an interrupt or an exit (`error`).
+        A refusal is not something going wrong.
+        """
+        if self._finished:
+            return
+        self._finished = True
+        outcome = self.outcome
+        failure = error if error is not None else outcome.error
+        event: dict[str, object] = {
+            "event": "end",
+            "end": outcome.end,
+            "reason": outcome.reason,
+            "questions": len(self.decisions.questions),
+            "performed": len(self.execution.performed),
+        }
+        if failure is not None:
+            event["error"] = f"{type(failure).__name__}: {failure}"
+        self._write("log", event)
+        if trouble is None:
+            if outcome.end == "raised":
+                trouble = f"the tool raised {outcome.reason}"
+            elif outcome.reason.startswith("engine error"):
+                trouble = outcome.reason
+            elif error is not None:
+                trouble = f"the call was cut off by {type(error).__name__}: {error}"
+        note = getattr(self.store, "note_trouble", None)
+        if trouble is not None and callable(note):
+            note(f"call {self.number} ({self.tool}): {trouble}")
+
+    def _start(self) -> None:
+        """Number the call and log its start."""
+        next_call = getattr(self.store, "next_call", None)
+        self.number = next_call() if callable(next_call) else None
+        self._write("log", {"event": "call", "args": self.args})
+
+    def _performed(self, entry: tuple[Access, Result, str]) -> None:
+        """One access performed, as a line of `performed.jsonl`: never what it returned (the log's rule)."""
+        access, result, by = entry
+        row: dict[str, object] = {
+            "n": len(self.execution.performed),
+            "by": by,
+            "action": access.action,
+            "object": str(access.resource.value) if access.resource.has_value else str(access.resource),
+            "where": str(access.where),
+            "ok": not result.failed,
+        }
+        if result.failed:
+            row["error"] = f"{type(result.failure).__name__}: {result.failure}"
+        self._write("performed", row)
+
+    def _write(self, kind: str, event: dict[str, object]) -> None:
+        """One line to the session's `log.jsonl` (kind `log`) or `performed.jsonl` (kind `performed`). A failure to
+        write is noted among the call's defects; it is never the tool's error."""
+        writer = getattr(self.store, kind, None)
+        if not callable(writer):
+            return
+        try:
+            writer({"call": self.number, "tool": self.tool, "user": self.decisions.who.user, **event})
+        except OSError as exc:
+            self.execution.defects.append(f"could not write {kind}: {exc}")
 
 
 def call_tool(

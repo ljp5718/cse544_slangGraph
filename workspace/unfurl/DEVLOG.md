@@ -1664,3 +1664,56 @@ The user asked whether the logic limits the number of questions, then: "can we p
 - **Result:** 1510 tests, OK (111 s). That is 1513, minus the four budget tests, plus the new one.
   `tests/test_out_of_order.py` is unchanged and passes. `examples/loop_demo.py --yes` prints the same questions and
   results for E1-E7 as before the change.
+
+## 2026-12-18: decision 41, what happened is written as it happens and kept when something goes wrong
+
+The user, after reading a kept session folder: "can we also write this 'what actually happened' as a file to disk?"
+and "can we ensure all logs are written to disk in case of exceptions or errors so we can actually understand even
+partially what was done?".
+
+What was found first:
+- Each logged event already reached `log.jsonl` at once (appended, not buffered).
+- But only the decision plane logged: verdicts, questions, answers, "changed at the use" and refusals. Nothing
+  recorded a call's start or end, what was performed, a tool's exception, or an engine error (that one was only in
+  the outcome, in memory).
+- The exit handler (`atexit` → `end()`) removed the files when the program died with an exception. This was
+  reproduced: a temporary folder and a given folder were both gone after an uncaught `RuntimeError`.
+
+Built (DESIGN.md decision 41):
+- **`performed.jsonl`.** `execute.Performed` is the execution plane's list of accesses performed; a program's stepper
+  appends to the same list. `engine.Call` sets its `sink`, so each entry becomes a line the moment it is appended:
+  call, n, tool, user, by, action, object, where, ok, and error when it failed. Values are never written.
+- **`call` and `end` events.**
+  - `engine.Call.begin` numbers the call (`SessionStore.next_call`) and logs `call` with its arguments.
+  - `Call.finish` logs `end` once, on every path: the refusals before running, `run`'s three ends, an interrupt
+    or exit passing through (logged, then passed on), and the slangGraph paths in `LoopHostExecutor._invoke`.
+  - An unknown tool gets both events too.
+- **Kept when something went wrong.**
+  - `Call.finish` calls `SessionStore.note_trouble` when the tool raised, when the engine failed, when the call was
+    cut off, or when slangGraph refused a call the loop had allowed.
+  - `end()` also notes an uncaught exception, which it reads from `sys.last_exc`, set only for one.
+  - With trouble and `keep_on_error` on (default `session.KEEP_ON_ERROR`), `end()` logs `kept`, prints the path on
+    standard error, lets go of memory, and leaves the files.
+  - `tests/__init__.py` turns the default off for the suite.
+- **Artifact folders** are numbered by the call (`0002-cleanup` is call 2); before, they followed their own counter.
+- **Tests:** `tests/test_record.py`, 11 tests:
+  - `performed.jsonl` against `outcome.performed`, a failed delete, and E7's `program /bin/sh`;
+  - the `call`/`end` events for two calls, a no, and an engine error;
+  - kept versus removed for each `keep_on_error` and trouble combination;
+  - a subprocess that dies;
+  - call numbers through slangGraph.
+- **Documents:** DESIGN.md decision 41, README (files and `jq` commands), docs/judge-answer-session.md §4, docs/planes.md
+  §2.6, docs/tests.md.
+- **Checked by hand:**
+  - E3 with `b.csv` missing: the folder was kept, the failed delete was in `performed.jsonl`, and both `end` events
+    were in the log;
+  - `loop_demo.py --yes --only e3 --keep DIR`: `performed.jsonl` has five lines per call.
+- **Found by the full suite:** 11 failures in `test_failure_analysis`, because the monitor saw the new writes as the
+  tool's accesses.
+  - First, `Call` used its own reference to the store, which `failure_analysis.watching` cannot swap for its
+    "outside" wrapper. `Call.store` is now the decision plane's store.
+  - Second, a watch given only an outcome still saw the writes. The store now makes all its file writes in an empty
+    context (`session._outside_any_watch`, the same escape as `failure_analysis._Outside`), so no monitor, recording
+    or enforcing, sees or refuses them. `test_it_also_takes_an_outcome` (`missed == []`) now checks this too.
+- **Result:** 1521 tests, OK (121 s). That is 1510 plus the 11 of `tests/test_record.py`. `tests/test_out_of_order.py` is
+  unchanged and passes.

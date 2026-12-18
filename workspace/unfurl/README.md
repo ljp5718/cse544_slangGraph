@@ -122,11 +122,21 @@ Each `SessionStore` keeps one folder, `store.root`; by default a new temporary f
 | `permits.cedar` | one Cedar permit per yes |
 | `lines.jsonl` | one manifest line per yes |
 | `classes.slp` | the class declarations the manifest lines use |
-| `log.jsonl` | every event: verdicts, questions, answers |
-| `artifacts/` | the Cedar files of each check, one folder per call (slangGraph graphs only) |
+| `log.jsonl` | every event, as it happens: when each call starts and ends (`call`, `end`), verdicts, questions, answers |
+| `performed.jsonl` | what actually happened: one line per access performed, as it is performed, with who performed it and whether it worked |
+| `artifacts/` | the Cedar files of each check, one folder per call, named by the call's number (slangGraph graphs only) |
+
+Every line has the call's number (`call`), so the files can be read side by side:
+
+```sh
+jq -c 'select(.event=="call" or .event=="end")' log.jsonl     # how each call started and ended
+jq -r '"\(.call).\(.n) \(.by): \(.action) \(.object) \(if .ok then "ok" else .error end)"' performed.jsonl
+```
 
 The files are removed when the session ends: at `store.end()` or `executor.close()`, or when the
-program exits. To keep them, give the store a folder, drop its exit handler, and do not end it:
+program exits. They are kept, and their folder's path printed, when something went wrong: a call
+raised, the engine failed, or the program ended with an uncaught exception. To keep them always,
+give the store a folder, drop its exit handler, and do not end it:
 
 ```python
 import atexit

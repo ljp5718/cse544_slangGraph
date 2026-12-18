@@ -5,15 +5,20 @@ Specification: docs/implementation-plan.md §9 and docs/loop.md §3.2, §6 (deci
 There is one session, the life of the engine. The store keeps, in one private
 folder:
 
-| file            | holds                                                         |
-| --------------- | ------------------------------------------------------------- |
-| `permits.cedar` | one permit per yes, and the `call` permits, as Cedar text     |
-| `lines.jsonl`   | one manifest line per yes, as fields                          |
-| `classes.slp`   | the class blocks declared so far                              |
-| `log.jsonl`     | every event the loop logs, strings cut to 200 characters      |
+| file              | holds                                                         |
+| ----------------- | ------------------------------------------------------------- |
+| `permits.cedar`   | one permit per yes, and the `call` permits, as Cedar text     |
+| `lines.jsonl`     | one manifest line per yes, as fields                          |
+| `classes.slp`     | the class blocks declared so far                              |
+| `log.jsonl`       | every event the loop logs, strings cut to 200 characters      |
+| `performed.jsonl` | one line per access performed, as it is performed (dec. 41)   |
 
 The loop decides from the permits (`permits_text`) and never from the stored
 lines: `manifest_text` is for a reviewer and for checking with slangGraph.
+
+When something went wrong in the session (`note_trouble`), or the program ends
+with an uncaught exception, `end()` keeps the folder for review instead of
+removing it (DESIGN.md decision 41).
 
 No user or session name is ever put in a path. Files are written to a temporary
 file in the same folder and renamed, with mode 0600; the folder is 0700.
@@ -22,10 +27,12 @@ file in the same folder and renamed, with mode 0600; the folder is 0700.
 from __future__ import annotations
 
 import atexit
+import contextvars
 import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import threading
 from collections.abc import Mapping
@@ -42,7 +49,11 @@ __all__ = ["SessionStore"]
 #: A string in a log event is cut to this many characters.
 LOG_LIMIT = 200
 
-_FILES = ("permits.cedar", "lines.jsonl", "classes.slp", "log.jsonl")
+_FILES = ("permits.cedar", "lines.jsonl", "classes.slp", "log.jsonl", "performed.jsonl")
+
+#: Whether a store keeps its folder when something went wrong (decision 41), unless it is told otherwise. The test
+#: suite turns it off (`tests/__init__.py`), so that its many failing calls leave no folders behind.
+KEEP_ON_ERROR = True
 _CLASS_NAME = re.compile(r"\A\s*class\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{")
 
 
@@ -64,6 +75,14 @@ def _cut(value: object) -> object:
     return value
 
 
+def _outside_any_watch(write: object, *args: object) -> object:
+    """Run one of the store's own writes in an empty context. The monitor watches one context
+    (`monitor.Monitor.activate`), and the store's files are the engine's, never the tool's: a write made while a
+    tool's call is watched must not be seen as the tool's, nor refused by an enforcing monitor (decision 41; the same
+    escape as `failure_analysis._Outside`)."""
+    return contextvars.Context().run(write, *args)  # type: ignore[arg-type]
+
+
 class SessionStore:
     """The permits, lines, classes and log of the one session.
 
@@ -74,7 +93,12 @@ class SessionStore:
       another and cannot cross their questions and answers (T3).
     """
 
-    def __init__(self, root: str | os.PathLike | None = None) -> None:
+    def __init__(self, root: str | os.PathLike | None = None, *, keep_on_error: bool | None = None) -> None:
+        #: Keep the folder at `end()` when something went wrong (decision 41); `None` means `KEEP_ON_ERROR`.
+        self.keep_on_error = KEEP_ON_ERROR if keep_on_error is None else keep_on_error
+        #: The first thing that went wrong, if anything did (`note_trouble`).
+        self.trouble: str | None = None
+        self._calls = 0
         self._lock = threading.RLock()
         self._temporary = root is None
         if root is None:
@@ -175,31 +199,64 @@ class SessionStore:
         body.append("  returns normal")
         return blocks + f"tool {tool} {{\n" + "\n".join(body) + "\n}\n", bindings
 
-    # ---- the log
+    # ---- the log, and what was performed (decision 41)
     def log(self, event: Mapping[str, object]) -> None:
         """Append one JSON line. A string value is cut to 200 characters. After `end()` it does nothing."""
+        self._append("log.jsonl", event)
+
+    def performed(self, entry: Mapping[str, object]) -> None:
+        """Append one access performed to `performed.jsonl`, the moment it is performed. Same rules as `log`."""
+        self._append("performed.jsonl", entry)
+
+    def next_call(self) -> int:
+        """The number of the call that starts now: 1, 2, ... in this session."""
+        with self._lock:
+            self._calls += 1
+            return self._calls
+
+    def note_trouble(self, reason: str) -> None:
+        """Something went wrong (decision 41): `end()` will keep the folder. The first reason is the one kept."""
+        with self._lock:
+            if self.trouble is None:
+                self.trouble = reason
+
+    def _append(self, name: str, event: Mapping[str, object]) -> None:
+        """One JSON line, appended at once: a program that dies later leaves it written."""
         line = json.dumps(_cut(dict(event)), default=str, sort_keys=True) + "\n"
         with self._lock:
             if self._ended:
                 return
-            flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
-            fd = os.open(self._root / "log.jsonl", flags, 0o600)
-            try:
-                os.fchmod(fd, 0o600)
-                os.write(fd, line.encode("utf-8"))
-            finally:
-                os.close(fd)
+            _outside_any_watch(self._append_line, name, line)
+
+    def _append_line(self, name: str, line: str) -> None:
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(self._root / name, flags, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            os.write(fd, line.encode("utf-8"))
+        finally:
+            os.close(fd)
 
     # ---- the end
     def end(self) -> None:
         """Remove everything the session kept, on disk and in memory. Calling it again does nothing.
 
-        A temporary folder is removed whole. A folder the caller gave is not: only the four files
-        written here are removed, and the folder if that leaves it empty.
+        A temporary folder is removed whole. A folder the caller gave is not: only the files written
+        here are removed, and the folder if that leaves it empty.
+
+        When something went wrong (`note_trouble`, or the program is ending with an uncaught exception) and
+        `keep_on_error` is on, the files stay for review: a `kept` event is logged and the folder's path is
+        printed on standard error (decision 41). What is in memory is let go either way.
         """
         with self._lock:
             if self._ended:
                 return
+            uncaught = getattr(sys, "last_exc", None)  # set only when the program ends with an uncaught exception
+            if uncaught is not None:
+                self.note_trouble(f"the program ended with {type(uncaught).__name__}: {uncaught}")
+            keep = self.keep_on_error and self.trouble is not None
+            if keep:
+                self.log({"event": "kept", "reason": self.trouble})
             self._ended = True
             self._permits = []
             self._lines = []
@@ -209,6 +266,9 @@ class SessionStore:
                 atexit.unregister(self.end)
             except Exception:  # pragma: no cover
                 pass
+            if keep:
+                print(f"unfurl: the session's files are kept for review in {self._root} ({self.trouble})", file=sys.stderr)
+                return
             if self._temporary:
                 shutil.rmtree(self._root, ignore_errors=True)
                 return
@@ -233,6 +293,9 @@ class SessionStore:
 
     def _write(self, name: str, text: str) -> None:
         """Replace one file: write a temporary file in the same folder, then rename it over."""
+        _outside_any_watch(self._replace, name, text)
+
+    def _replace(self, name: str, text: str) -> None:
         fd, temp = tempfile.mkstemp(prefix=f".{name}.", dir=self._root)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:

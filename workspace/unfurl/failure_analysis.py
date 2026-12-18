@@ -98,7 +98,8 @@ def watching(target: Call | Outcome) -> Iterator[Watch]:
     - it is begun first if it has not begun, outside the watch, so that deciding before the run is not watched;
     - its judge, answerer and store are used outside the watch while the block is open, and put back afterwards.
     With an `Outcome` alone (`call.outcome`) none of that can be done: whatever the engine itself does inside the block
-    is seen too, and shows up as missed.
+    is seen too, and shows up as missed. The session store's own files are the exception: the store always writes
+    them outside any watched context (DESIGN.md decision 41).
 
     The block should run the call (`call.run()`). On exit, `Watch.missed` is set from `Outcome.performed`. The
     monitor only records (`enforce=False`); nothing is refused and the outcome is not touched.

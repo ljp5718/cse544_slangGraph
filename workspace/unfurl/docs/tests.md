@@ -77,6 +77,7 @@ when a defect is fixed, its test must be un-marked in the same change.
 | [test_runtime_classes.py](../tests/test_runtime_classes.py) | 10 | The class blocks and the owner's ceiling every manifest uses. | §4 below |
 | [test_loop_examples.py](../tests/test_loop_examples.py) | 23 | E1-E7 end to end through slangGraph's `ToolNode`, real Cedar, real files. | [loop-examples.md](loop-examples.md) |
 | [test_loop_failures.py](../tests/test_loop_failures.py) | 33 | Failure and refusal end to end: a missing file, a forbid on each record, a no to E3's first delete. | [implementation-plan.md](implementation-plan.md) §12.3 |
+| [test_record.py](../tests/test_record.py) | 11 | What reaches the disk (decision 41): `performed.jsonl`, the `call` and `end` events, the folder kept when something went wrong, call numbers matching the artifact folders. | [judge-answer-session.md](judge-answer-session.md) §4.4 |
 | [test_loop_properties.py](../tests/test_loop_properties.py) | 112 | The properties P1-P6 on the real tools, checked from outside with the monitor. | [loop.md](loop.md) §13 |
 | [test_review_fixes.py](../tests/test_review_fixes.py) | 9 | Regressions for defects found in the phase reviews. | the file's docstring |
 | [test_domain.py](../tests/test_domain.py) | 43 | Domain classes: identified from example 05's code, read from a message, decided as a lens. | [domain.md](domain.md) |
