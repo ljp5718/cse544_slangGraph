@@ -1,0 +1,136 @@
+# Running a Python tool through unfurl
+
+unfurl runs a Python function (a *tool*) and asks you on the terminal before the tool reads, writes,
+deletes or runs anything that is not allowed yet. This page shows how to run the bundled examples and
+your own tool.
+
+## You need
+
+- The repository's virtual environment `.uv-venv`, with the libraries in `libs/` installed into it.
+  To make it, from the repository root: `python3 -m venv .uv-venv`, then `source .uv-venv/bin/activate`
+  and `make install` (needs `uv`).
+- The Cedar command-line tool: `cargo install cedar-policy-cli` puts `cedar` in `~/.cargo/bin`.
+
+## Set up the shell
+
+Once per terminal, from the repository root:
+
+```sh
+export PATH="$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin:$PATH"   # finds cedar
+export PYTHONPATH="$PWD/workspace"                                    # finds the unfurl package
+```
+
+The commands below are run from the repository root.
+
+## Run the examples
+
+`examples/loop_demo.py` runs seven example tools, `e1` to `e7`, through a slangGraph `ToolNode`, two
+calls each. Their files live in a temporary folder that is removed at the end.
+
+```sh
+.uv-venv/bin/python workspace/unfurl/examples/loop_demo.py                          # you answer each question
+.uv-venv/bin/python workspace/unfurl/examples/loop_demo.py --yes                    # yes to every question
+.uv-venv/bin/python workspace/unfurl/examples/loop_demo.py --only e3 e6             # only these (lower case)
+.uv-venv/bin/python workspace/unfurl/examples/loop_demo.py --keep /tmp/unfurl-runs  # keep the session files
+```
+
+With `--keep DIR`, each example's session files stay in `DIR/<example>` (see the last section).
+
+## Run your own tool
+
+Write the tool as a plain Python function in a `.py` file and call it with `call_tool`. The tool and the
+code that calls it can be in the same file:
+
+```python
+# my_run.py
+from unfurl.answer import StdinAnswerer
+from unfurl.engine import call_tool
+from unfurl.judge import Judge
+from unfurl.records import Caller
+from unfurl.session import SessionStore
+
+
+def word_count(path: str) -> int:
+    with open(path) as f:
+        return len(f.read().split())
+
+
+store = SessionStore()  # one session
+outcome = call_tool(
+    word_count,  # the tool
+    {"path": "workspace/unfurl/README.md"},  # its arguments
+    who=Caller("alice", session="s-1"),  # who the call is for
+    judge=Judge(),
+    answerer=StdinAnswerer(),  # asks on the terminal
+    store=store,
+)
+print(outcome.end, outcome.value)
+```
+
+```sh
+.uv-venv/bin/python path/to/my_run.py
+```
+
+A question looks like this. The last column is the line of your file that makes the access:
+
+```
+[unfurl] word_count (alice, session s-1) wants to:
+    read file /path/to/slanggraph/workspace/unfurl/README.md        my_run.py:10
+  Allow for this session? [y/N]
+```
+
+- Only `y` or `yes` allows. Anything else, an empty line or the end of input is a no, and the call is
+  refused.
+- A yes lasts for the session: later calls with the same `store` do not ask about the same access again.
+- To answer without typing, pipe the answers in (`printf 'y\n' | .uv-venv/bin/python path/to/my_run.py`),
+  or pass `answerer=AlwaysYes()` (from `unfurl.answer`) to allow everything.
+
+`call_tool` does not raise when a call is refused or the tool fails. Read what happened from `outcome`:
+
+| Field | Holds |
+| --- | --- |
+| `end` | `"returned"`, `"refused before running"`, `"refused at a stop"` or `"raised"` |
+| `value` | what the tool returned |
+| `error`, `reason` | what went wrong, when the tool did not return |
+| `questions` | every question asked, in order |
+| `writes` | every write the tool made, in order |
+
+### Inside a slangGraph graph
+
+To run tools through slangGraph's `ToolNode`, take its security settings from `secure_loop`.
+`examples/loop_demo.py` shows a whole graph.
+
+```python
+from langchain_core.tools import StructuredTool
+from langgraph.prebuilt import ToolNode
+from unfurl.loop_executor import secure_loop
+
+tool = StructuredTool.from_function(word_count, description="Count the words in a file.")
+security, executor = secure_loop([tool], answerer=StdinAnswerer(), store=SessionStore())
+node = ToolNode([tool], security=security)
+...  # build and run the graph
+executor.close()  # ends the session and removes its files
+```
+
+## Where the session's files are
+
+Each `SessionStore` keeps one folder, `store.root`; by default a new temporary folder named
+`unfurl-session-…`.
+
+| File | Holds |
+| --- | --- |
+| `permits.cedar` | one Cedar permit per yes |
+| `lines.jsonl` | one manifest line per yes |
+| `classes.slp` | the class declarations the manifest lines use |
+| `log.jsonl` | every event: verdicts, questions, answers |
+| `artifacts/` | the Cedar files of each check, one folder per call (slangGraph graphs only) |
+
+The files are removed when the session ends: at `store.end()` or `executor.close()`, or when the
+program exits. To keep them, give the store a folder, drop its exit handler, and do not end it:
+
+```python
+import atexit
+
+store = SessionStore(root="runs/mine")
+atexit.unregister(store.end)
+```
