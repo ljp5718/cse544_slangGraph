@@ -76,6 +76,7 @@ when a defect is fixed, its test must be un-marked in the same change.
 | [test_session.py](../tests/test_session.py) | 38 | The session store: what one session keeps, one new time-stamped folder per session (decision 42), and that `end()` leaves nothing. | [judge-answer-session.md](judge-answer-session.md) |
 | [test_runtime_classes.py](../tests/test_runtime_classes.py) | 10 | The class blocks and the owner's ceiling every manifest uses. | §4 below |
 | [test_loop_examples.py](../tests/test_loop_examples.py) | 23 | E1-E7 end to end through slangGraph's `ToolNode`, real Cedar, real files. | [loop-examples.md](loop-examples.md) |
+| [test_graph_examples.py](../tests/test_graph_examples.py) | 3 | The three slangGraph examples (`examples/graph_0*.py`) run as written, each as its own program. | [README.md](../README.md) |
 | [test_loop_failures.py](../tests/test_loop_failures.py) | 33 | Failure and refusal end to end: a missing file, a forbid on each record, a no to E3's first delete. | [implementation-plan.md](implementation-plan.md) §12.3 |
 | [test_record.py](../tests/test_record.py) | 11 | What reaches the disk (decision 41): `performed.jsonl`, the `call` and `end` events, the folder kept when something went wrong, call numbers matching the artifact folders. | [judge-answer-session.md](judge-answer-session.md) §4.4 |
 | [test_loop_properties.py](../tests/test_loop_properties.py) | 112 | The properties P1-P6 on the real tools, checked from outside with the monitor. | [loop.md](loop.md) §13 |

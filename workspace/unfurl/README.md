@@ -37,6 +37,24 @@ calls each. Their files live in a temporary folder that is removed at the end.
 With `--keep DIR`, each example's session files stay in a new folder, `DIR/<example>-<YYYYmmdd>-<HHMMSS>`, so
 running it again never touches an earlier run (see the last section).
 
+## Examples with a slangGraph graph
+
+Three short programs in the style of the original examples (`workspace/0*_quickstart.py`): a `@tool`, a `ToolNode`,
+`builder.compile(security=security)`, a `Principal`, and a hand-written `AIMessage` with the tool call. The
+difference is where `security` comes from: `secure_loop`, with no manifest or policy written by hand.
+
+| File | Shows |
+| --- | --- |
+| `examples/graph_01_quickstart.py` | a call that asks before it reads; the same call again asks nothing; the manifest, the session folder and `performed.jsonl`, read from code |
+| `examples/graph_02_refusals.py` | two calls in one message, one refused before it starts (an error message to the model); a no while a tool runs (`HostExecutionError` raised out of the graph, nothing deleted) |
+| `examples/graph_03_policy.py` | a Cedar policy and a forbid given to the engine: the policy's reads ask nothing, the forbidden read is refused with no question, and only the rest is asked |
+
+```sh
+.uv-venv/bin/python workspace/unfurl/examples/graph_01_quickstart.py     # add --yes to answer yes to everything
+.uv-venv/bin/python workspace/unfurl/examples/graph_02_refusals.py       # answers come from a rule in the code
+.uv-venv/bin/python workspace/unfurl/examples/graph_03_policy.py         # add --yes to answer yes to everything
+```
+
 ## Run your own tool
 
 Write the tool as a plain Python function in a `.py` file and call it with `call_tool`. The tool and the

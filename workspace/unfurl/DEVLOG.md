@@ -1747,3 +1747,30 @@ artifacts/ folder is also inside this parent folder. like all logging files and 
 - **Result:** 1523 tests, OK (127 s).
 - **Checked by hand:** `--keep DIR` twice gave `e3-20261218-085303` and `e3-20261218-085305`. Each holds all six
   entries, the first was byte for byte unchanged by the second, and nothing was left in /tmp.
+
+## 2026-12-18: three slangGraph examples in the style of the original ones
+
+The user: "can you write a few proper examples on how to use our executor in a slanggraph program, much like the
+original examples gave like a crafted AIMessage and so on. just 2-3 examples would work".
+
+- **The examples** are in the shape of `workspace/0*_quickstart.py`: a `@tool`, `ToolNode`,
+  `builder.compile(security=security)`, a `Principal`, `with_principal`, and a hand-written `AIMessage`. The
+  `security` comes from `secure_loop`.
+  - `examples/graph_01_quickstart.py`: one read, asked on the terminal (`--yes` answers yes); the same call again
+    asks nothing. Then, from code: the manifest given to slangGraph, its bindings, the session folder, and
+    `performed.jsonl`.
+  - `examples/graph_02_refusals.py`: two deletes in one message, one refused before it starts, which the model sees
+    as an error `ToolMessage`. Then a no while a tool runs (a delete named in a list), which slangGraph raises out of
+    the graph as `HostExecutionError`; neither listed file is deleted. Last, the log's `end` events.
+  - `examples/graph_03_policy.py`: a Cedar `policy` (alice may read under docs/) and a `mac_forbids` (no reads under
+    secrets/) given to `secure_loop`. One message with three reads: 0 questions, 1 question, and 0 questions
+    (forbidden). Last, the two permits the yes added.
+- **Probed first:**
+  - `compile(security=...)` works with `secure_loop`'s config, as `ToolNode(..., security=...)` does;
+  - a refusal before running reaches the model as an error `ToolMessage`;
+  - a refusal at a stop is raised out of `graph.invoke` as `HostExecutionError`;
+  - the policy's `like` pattern on `resource.selector` covers subfolders.
+- **Tests:** `tests/test_graph_examples.py` runs each example as its own program and checks what it prints (3 tests).
+- **Documents:** a README section listing the three examples; docs/tests.md.
+- **Each example removes its folder and its session; nothing is left in /tmp.**
+- **Result:** 1526 tests, OK (123 s).
