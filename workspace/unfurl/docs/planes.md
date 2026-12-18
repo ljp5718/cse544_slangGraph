@@ -41,7 +41,7 @@ puts the three together with the analysis, the judge, the answerer and the sessi
 | stop | a place in the tool's code where the execution plane takes control: before each call the analysis listed |
 | pin | the engine performs a read itself when the tool reaches it, keeps the result, and hands the tool that very result |
 | twin | a copy of the tool's function, compiled from the same syntax tree, in which every call goes through a stop |
-| refused | the call is over: a no, a forbid or a budget. From then on nothing more is performed. |
+| refused | the call is over: a no, a forbid or an object that cannot be named. From then on nothing more is performed. |
 
 ## 2. The decision plane: `decide.py`
 
@@ -81,8 +81,8 @@ has no resource value yet, or is already acquired. For each of the rest:
 | `no permit` | asked (below) |
 | `forbid` or `unnameable` | the call is refused at once, with no question (a yes cannot answer a mandatory forbid away) |
 
-`_ask` ([decide.py:280](../decide.py#L280)) builds a `Question`, counts it against the budget, and asks
-the answerer. A no refuses the call (`no: <accesses>`). A yes adds, for each access, the
+`_ask` ([decide.py:280](../decide.py#L280)) builds a `Question` and asks
+the answerer. There is no limit on the number of questions. A no refuses the call (`no: <accesses>`). A yes adds, for each access, the
 permit the judge says a yes adds and the manifest line, and declares the class
 ([decide.py:296](../decide.py#L296)). If the permit cannot be written (for example a control
 character in the name) the call is refused (`cannot be stored`). Then the access is acquired.
@@ -114,10 +114,10 @@ the loop had the execution plane read ahead of the tool (rule R6); they were rem
 forecast, or the forecast record had no resource value yet (decision 34). It raises
 `Refused` unless the access ends acquired.
 
-### 2.6 Budgets, refusal and the log
+### 2.6 Refusal and the log
 
-- `Options` ([decide.py:67](../decide.py#L67)): `max_questions` (default 100). Going beyond it refuses the call
-  with the reason `budget`.
+- There is no budget: a call asks as many questions as its accesses need. (`Options.max_questions`, 100 per
+  call, was removed on 2026-12-18; DESIGN.md decision 13.)
 - `_refuse(reason)` ([decide.py:313](../decide.py#L313)) sets `refused`, logs it and raises it.
 - Every verdict (marked `peek` when it came from `_peek`), question, answer and
   refusal is written to the session log ([decide.py:267](../decide.py#L267), [decide.py:317](../decide.py#L317)).
@@ -130,7 +130,8 @@ forecast, or the forecast record had no resource value yet (decision 34). It rai
   at its stop (`require`).
 - **A forbid on a record that is not ready is not noticed until it is ready.** `_peek` keeps
   only an `allow`.
-- **A budget is a plain count**, not a cost. 100 questions is a lot of questions for a person.
+- **It does not limit the number of questions.** A call asks as many as its accesses need; the
+  person ends a long run of questions with a no.
 
 ## 3. The execution plane: `execute.py`
 
@@ -352,7 +353,7 @@ only ever by the tool) and `asked`.
 | `end` | When |
 | --- | --- |
 | `returned` | the tool returned |
-| `refused before running` | a no, a forbid or a budget in `begin`; the tool never ran |
+| `refused before running` | a no, a forbid or an object that cannot be named in `begin`; the tool never ran |
 | `refused at a stop` | a refusal at a stop, after the tool started. Also when the tool caught the `Refused` itself (`except BaseException`) and returned: nothing was performed after the refusal, but the call is still refused, because its value rests on an answer that was no ([engine.py:163](../engine.py#L163); added after the property tests of Phase A3 found it) |
 | `raised` | the tool's own error, or a `TwinError` (§3.7) |
 
@@ -420,8 +421,8 @@ PYTHONPATH=workspace .uv-venv/bin/python -m unittest discover -s workspace/unfur
 
 | File | Tests | What it checks |
 | --- | --- | --- |
-| [test_decide.py](../tests/test_decide.py) | 47 | `StartOrder` (what is asked first, per fixture, and that a second pass asks nothing); `Verdicts` (allow, forbid, unnameable, a no, a yes stores a permit, a line and the class; the budget; the log); `Sockets` (the create is asked with its connect); `Waiting` (E3's report is decided only once its name is read; the plane has no way to ask for a read); `Require` (a concrete access; every method raises after a refusal). With a fake judge. |
-| [test_loop.py](../tests/test_loop.py) | 16 | `FixturesAgainstTheReference` (every run of E1-E7 matches the reference loop event for event; E3's report is asked after the deletes); `ANoStopsEverything`; `Budgets`; `OnlyMessages` (the loop only passes messages; `result` settles only when a record waits on it); `WithRealCedar` (E3 and E6 with the real judge; a forbid refuses with no question) |
+| [test_decide.py](../tests/test_decide.py) | 46 | `StartOrder` (what is asked first, per fixture, and that a second pass asks nothing); `Verdicts` (allow, forbid, unnameable, a no, a yes stores a permit, a line and the class; the log); `Sockets` (the create is asked with its connect); `Waiting` (E3's report is decided only once its name is read; the plane has no way to ask for a read); `Require` (a concrete access; every method raises after a refusal). With a fake judge. |
+| [test_loop.py](../tests/test_loop.py) | 15 | `FixturesAgainstTheReference` (every run of E1-E7 matches the reference loop event for event; E3's report is asked after the deletes); `ANoStopsEverything`; `OnlyMessages` (the loop only passes messages; `result` settles only when a record waits on it); `WithRealCedar` (E3 and E6 with the real judge; a forbid refuses with no question) |
 | [test_execute.py](../tests/test_execute.py) | 42 | `Pinning` (a repeatable read is performed by the engine at the stop and handed back; a failing or too large read is the tool's own call; no way to read ahead), `Refusal`, `ProgramOrder`, `Places`, `Passes` (item numbers match the analysis's, nested loops, `via` through helpers and methods), `Forecast` (a real access that differs is a defect and the real one is decided), `Environment`, `Entry` (decorated and async tools), `ExampleTools` (every tool and case behaves as the plain tool) |
 | [test_twin.py](../tests/test_twin.py) | 36 | `Positions` (a stop exactly at the sites the analysis names), `PassThrough` (a twin with nothing listening is the plain function: closures, `global`, `super()`, `eval`), `Rewrites`, `Decorated`, `AsyncAndGenerators`, `Staleness` (a changed file is refused), `ExampleTools` |
 

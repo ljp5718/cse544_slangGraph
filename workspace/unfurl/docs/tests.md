@@ -66,17 +66,17 @@ when a defect is fixed, its test must be un-marked in the same change.
 | [test_catalog_loop.py](../tests/test_catalog_loop.py) | 79 | The catalogue's loop entries: sockets, statements, snapshot, read and replay. | [catalogue.md](catalogue.md) §8 |
 | [test_vocab.py](../tests/test_vocab.py) | 6 | How objects are named, and that the monitor uses the same names. | §5 below |
 | [test_records.py](../tests/test_records.py) | 20 | The record types and derived functions; the reference loop reproduces every fixture run. | [records.md](records.md) §7 |
-| [test_decide.py](../tests/test_decide.py) | 47 | The decision plane, with a fake judge: what is asked first, verdicts, sockets, waiting for reads. | [planes.md](planes.md) §7 |
+| [test_decide.py](../tests/test_decide.py) | 46 | The decision plane, with a fake judge: what is asked first, verdicts, sockets, waiting for reads. | [planes.md](planes.md) §7 |
 | [test_questions.py](../tests/test_questions.py) | 27 | What one question carries, and what a yes stores besides its own permit. | [judge-answer-session.md](judge-answer-session.md) |
 | [test_execute.py](../tests/test_execute.py) | 42 | The execution plane: pinning at the stop, refusal, program order, places, passes. | [planes.md](planes.md) §7 |
 | [test_twin.py](../tests/test_twin.py) | 36 | The twin: stops exactly where the analysis names places; with nothing listening it is the plain tool. | [planes.md](planes.md) §7 |
-| [test_loop.py](../tests/test_loop.py) | 16 | The loop and the decision plane against the reference loop, event for event. | [planes.md](planes.md) §7 |
+| [test_loop.py](../tests/test_loop.py) | 15 | The loop and the decision plane against the reference loop, event for event. | [planes.md](planes.md) §7 |
 | [test_judge.py](../tests/test_judge.py) | 45 | The judge: one verdict per record, with the real `cedar` program. | [judge-answer-session.md](judge-answer-session.md) |
 | [test_answer.py](../tests/test_answer.py) | 20 | The answerers: the printed question, the default of no, fixed rules for tests. | [judge-answer-session.md](judge-answer-session.md) |
 | [test_session.py](../tests/test_session.py) | 36 | The session store: what one session keeps, and that `end()` leaves nothing. | [judge-answer-session.md](judge-answer-session.md) |
 | [test_runtime_classes.py](../tests/test_runtime_classes.py) | 10 | The class blocks and the owner's ceiling every manifest uses. | §4 below |
 | [test_loop_examples.py](../tests/test_loop_examples.py) | 23 | E1-E7 end to end through slangGraph's `ToolNode`, real Cedar, real files. | [loop-examples.md](loop-examples.md) |
-| [test_loop_failures.py](../tests/test_loop_failures.py) | 34 | Failure and refusal end to end: a missing file, a forbid on each record, the budget. | [implementation-plan.md](implementation-plan.md) §12.3 |
+| [test_loop_failures.py](../tests/test_loop_failures.py) | 33 | Failure and refusal end to end: a missing file, a forbid on each record, a no to E3's first delete. | [implementation-plan.md](implementation-plan.md) §12.3 |
 | [test_loop_properties.py](../tests/test_loop_properties.py) | 112 | The properties P1-P6 on the real tools, checked from outside with the monitor. | [loop.md](loop.md) §13 |
 | [test_review_fixes.py](../tests/test_review_fixes.py) | 9 | Regressions for defects found in the phase reviews. | the file's docstring |
 | [test_domain.py](../tests/test_domain.py) | 43 | Domain classes: identified from example 05's code, read from a message, decided as a lens. | [domain.md](domain.md) |

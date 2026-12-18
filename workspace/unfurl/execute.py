@@ -34,7 +34,6 @@ import types
 from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
 
 from . import catalog, hold, programs, records, scripts, specialize, twin
 from .records import (
@@ -42,9 +41,6 @@ from .records import (
 )
 from .values import Known
 from .vocab import INTERNAL_DEVICES, normalize_object
-
-if TYPE_CHECKING:
-    from .decide import Options
 
 __all__ = ["Execution"]
 
@@ -173,10 +169,9 @@ class _Loop:
 class Execution:
     """The execution plane of one call."""
 
-    def __init__(self, loop: object, options: "Options | None" = None) -> None:
+    def __init__(self, loop: object) -> None:
         #: The decision plane's side of the two messages: `reached(access)` and `result(access, result)`.
         self.peer = loop
-        self.options = options
         #: The result of every access performed so far, by `where`. Read by the analysis.
         self.known: dict[Where, Result] = {}
         #: Every access performed, in the order it was performed: (access, result, by whom: "engine" or "tool").

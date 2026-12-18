@@ -66,7 +66,6 @@ from langgraph.prebuilt.security import (
 )
 
 from .answer import StdinAnswerer
-from .decide import Options
 from .engine import Call, Outcome
 from .judge import Judge, call_permit
 from .records import Access, Caller
@@ -186,7 +185,6 @@ class LoopHostExecutor:
         answerer: Any = None,
         store: SessionStore | None = None,
         executable: str = "cedar",
-        options: Options | None = None,
         keep: int = 256,
     ) -> None:
         self._runnable: dict[str, Callable[..., Any]] = {}
@@ -202,7 +200,6 @@ class LoopHostExecutor:
         self.answerer = answerer if answerer is not None else StdinAnswerer()
         self.store = store if store is not None else SessionStore()
         self.executable = executable
-        self.options = options
         self.judge = Judge(base_policy=policy, mac_forbids=mac_forbids, owner=owner, executable=executable)
         self.reports: deque[LoopReport] = deque(maxlen=keep)
         self._numbers = itertools.count(1)
@@ -242,7 +239,6 @@ class LoopHostExecutor:
             answerer=self.answerer,
             store=self.store,
             tool=name,
-            options=self.options,
         )
         report = LoopReport(name, args, engine_call.outcome)
         self.reports.append(report)

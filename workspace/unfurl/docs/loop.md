@@ -474,7 +474,9 @@ under `/srv/data`.
 | --- | --- | --- |
 | complete | the tool returned | the permits and manifest lines from the yeses |
 | refused | a no, or a forbid | the permits and lines from the yeses given before it |
-| budget | too many questions or stops | as for refused |
+
+There is no budget of questions or stops: a call asks as many questions as its accesses need (the budget row was
+removed on 2026-12-18; DESIGN.md decision 13).
 
 Stored:
 - **permits**, per user and session (§3.2);

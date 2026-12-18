@@ -378,10 +378,10 @@ class Refusal(ExecutionCase):
     def test_refuse_from_the_decision_plane_stops_every_later_call(self) -> None:
         path = self.file("in.txt")
         ex, loop = self.execution(tool_places, {"path": path})
-        ex.refuse(Refused("a budget ran out"))
+        ex.refuse(Refused("no: file::write out.txt"))
         with self.assertRaises(Refused) as caught:
             ex.run(tool_places, {"path": path})
-        self.assertEqual(caught.exception.reason, "a budget ran out")
+        self.assertEqual(caught.exception.reason, "no: file::write out.txt")
         self.assertEqual(loop.log, [])
 
     def test_the_first_reason_is_kept(self) -> None:

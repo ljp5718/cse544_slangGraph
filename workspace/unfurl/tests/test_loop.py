@@ -19,7 +19,7 @@ if shutil.which("cedar") is None and os.path.exists(os.path.join(_CARGO, "cedar"
     os.environ["PATH"] = _CARGO + os.pathsep + os.environ.get("PATH", "")
 
 from unfurl.answer import Scripted  # noqa: E402
-from unfurl.decide import Decisions, Options  # noqa: E402
+from unfurl.decide import Decisions  # noqa: E402
 from unfurl.judge import Judge  # noqa: E402
 from unfurl.loop import Loop  # noqa: E402
 from unfurl.records import (  # noqa: E402
@@ -146,14 +146,14 @@ class Outcome:
     decisions: Decisions
 
 
-def run_call(example: Example, call: Run, store: SessionStore, judge=None, noes=None, options=None) -> Outcome:
+def run_call(example: Example, call: Run, store: SessionStore, judge=None, noes=None) -> Outcome:
     """One call of an example through `Loop`, `Decisions` and the fake execution plane."""
     execution = FakeExecution(example, call.world)
     names = noes if noes is not None else call.noes
     answerer = Recording(
         Scripted(lambda q: any(example.name_of(a.where) in names for a in q.accesses)), example, execution.events
     )
-    decisions = Decisions(judge or FakeJudge(store), answerer, store, ALICE, example.tool, options)
+    decisions = Decisions(judge or FakeJudge(store), answerer, store, ALICE, example.tool)
     loop = Loop(None, {}, example.tool, decisions, execution, analyse=analyse_of(example))
     end = execution.walk(loop)
     return Outcome(end, answerer.names, answerer.groups, execution.writes, execution.events, execution, decisions)
@@ -237,15 +237,6 @@ class ANoStopsEverything(StoreCase):
                         self.assertEqual(len(got.execution.refusals), 1)
                         yes = sum(len(g) for g in got.groups[:-1])  # one permit per access of each question answered yes
                         self.assertEqual(len([p for p in self.store.permits() if p.origin == "answer"]), yes)
-
-
-class Budgets(StoreCase):
-    def test_the_question_budget_refuses_the_call(self) -> None:
-        example = EXAMPLES["e3"]
-        got = run_call(example, example.runs[0], self.store, options=Options(max_questions=2))
-        self.assertEqual(got.end, "refused")
-        self.assertEqual(got.decisions.refused.reason, "budget")
-        self.assertEqual(len(got.questions), 2)
 
 
 class OnlyMessages(StoreCase):

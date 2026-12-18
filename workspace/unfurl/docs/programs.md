@@ -263,7 +263,7 @@ sees as `openat` (glibc turns `open` into `openat`).
     2. If the pair (action, object) was already decided during this call ([acquired](../decide.py#L123)), return.
     3. Otherwise [_acquire](../decide.py#L219): ask Cedar, through the judge, with the session's permits. The answer
        is `ALLOW` (acquired), `FORBID` or `UNNAMEABLE` (raise `Refused` with no question), or `NO_PERMIT`.
-    4. On `NO_PERMIT`, [_ask](../decide.py#L280): count the question against the budget, ask the person, and on
+    4. On `NO_PERMIT`, [_ask](../decide.py#L280): ask the person, and on
        a no raise `Refused("no: ...")`. On a yes, store a Cedar permit for the session (plus the implied
        `file::stat` permit) and mark the pair acquired. Any later call in this session that makes the same record
        is then allowed by Cedar with no question.

@@ -9,7 +9,7 @@ import json
 import unittest
 
 from unfurl.answer import AlwaysYes, Scripted
-from unfurl.decide import Decisions, Options
+from unfurl.decide import Decisions
 from unfurl.domain import DomainClass
 from unfurl.judge import Judge
 from unfurl.records import (
@@ -64,9 +64,9 @@ class DecideCase(unittest.TestCase):
         self.store = SessionStore()
         self.addCleanup(self.store.end)
 
-    def make(self, tool="t", answerer=None, verdicts=None, options=None) -> Decisions:
+    def make(self, tool="t", answerer=None, verdicts=None) -> Decisions:
         self.judge = FakeJudge(self.store, verdicts)
-        return Decisions(self.judge, answerer or AlwaysYes(), self.store, ALICE, tool, options)
+        return Decisions(self.judge, answerer or AlwaysYes(), self.store, ALICE, tool)
 
     @staticmethod
     def names(example, decisions: Decisions) -> list[str]:
@@ -257,15 +257,6 @@ class Verdicts(DecideCase):
         decisions.decide(e3.analyse({}), {})
         template = [a for a in e3.analyse({}).accesses if a.where.template][0]
         self.assertFalse(decisions.acquired(template))
-
-    def test_the_budget(self) -> None:
-        e3 = EXAMPLES["e3"]
-        decisions = self.make(e3.tool, options=Options(max_questions=1))
-        with self.assertRaises(Refused) as caught:
-            decisions.decide(e3.analyse({}), {})
-        self.assertEqual(caught.exception.reason, "budget")
-        self.assertEqual(len(decisions.questions), 1)  # the second question is never asked
-        self.assertEqual([p.origin for p in self.store.permits()], ["answer", "implied"])  # one yes: a delete and its stat
 
     def test_every_verdict_and_answer_is_logged(self) -> None:
         e4 = EXAMPLES["e4"]

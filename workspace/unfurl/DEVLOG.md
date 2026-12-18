@@ -1634,3 +1634,33 @@ the question "the symlink will be a different file number though?".
   - `test_toctou.CedarAllowsButTheFileChanged`: four calls; Cedar allows calls 2-4; call 2 asked and refused, call 3
     asked and allowed with no new permit, call 4 nothing asked.
 - **Result:** 1513 tests, OK (113 s); `tests/test_out_of_order.py` unchanged.
+
+## 2026-12-18: the question budget removed
+
+The user asked whether the logic limits the number of questions, then: "can we please remove the budget?"
+
+- **Removed:**
+  - `decide.Options`, which held `max_questions`: 100 per call, and a call that needed a 101st question was
+    refused with the reason `budget`;
+  - the check for it in `Decisions._ask`;
+  - the `options` parameter of `Decisions`, `engine.Call`, `engine.call_tool`, `LoopHostExecutor`, `Execution`
+    (never used there) and `tests/loop_property_tools.run_engine`.
+- **Behaviour:** a call asks as many questions as its accesses need. It ends when the tool returns or when the call is
+  refused: a no, a forbid, or an object that cannot be named. The person ends a long run of questions with a no; with
+  `AlwaysYes` nothing ends it. The analysis keeps its own step limit (`specialize.py`, "analysis budget used up"). That
+  limit is on how far the analysis follows code, not on questions.
+- **Tests:**
+  - removed: the budget tests in `test_decide.py` (one), `test_loop.py` (`Budgets`, one) and `test_loop_failures.py`
+    (`BudgetOfQuestions`, two);
+  - kept as a new test: the first E3 test in `test_loop_failures.py` checked more than the budget (refused at a stop,
+    nothing performed, the folder unchanged, the permits of the earlier yeses kept). It is now `NoToTheFirstDelete`,
+    with the same checks and a no to the third question (the first delete);
+  - `test_execute.py`'s refusal test now uses a "no" reason instead of "a budget ran out".
+- **Documents:**
+  - DESIGN.md decision 13: a call ends in two ways, and there is no limit on questions;
+  - docs/planes.md: the glossary, `_ask`, §2.6, §2.7, the `end` table and the test counts;
+  - docs/loop.md §6 (the budget row), docs/programs.md (`_ask`), docs/tests.md (the counts);
+  - docs/implementation-plan.md: a dated note at the top, and every mention of the budget marked.
+- **Result:** 1510 tests, OK (111 s). That is 1513, minus the four budget tests, plus the new one.
+  `tests/test_out_of_order.py` is unchanged and passes. `examples/loop_demo.py --yes` prints the same questions and
+  results for E1-E7 as before the change.

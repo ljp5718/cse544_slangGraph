@@ -25,7 +25,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from . import domain, twin
-from .decide import Decisions, Options
+from .decide import Decisions
 from .execute import Execution
 from .loop import Loop
 from .records import Access, Analysis, Caller, Question, Refused, Result, is_read
@@ -86,13 +86,12 @@ class Call:
         answerer: object,
         store: object,
         tool: str | None = None,
-        options: Options | None = None,
     ) -> None:
         self.fn = fn
         self.args = dict(args)
         self.tool = tool or getattr(inspect.unwrap(fn), "__name__", "tool")  # type: ignore[arg-type]
         self.outcome = Outcome(self.tool, dict(args))
-        self.decisions = Decisions(judge, answerer, store, who, self.tool, options, classes=domain.identify(fn))
+        self.decisions = Decisions(judge, answerer, store, who, self.tool, classes=domain.identify(fn))
         self.execution = Execution(None)
         self.loop = Loop(fn, self.args, self.tool, self.decisions, self.execution)
         self.execution.peer = self.loop
@@ -189,12 +188,11 @@ def call_tool(
     answerer: object,
     store: object,
     tool: str | None = None,
-    options: Options | None = None,
 ) -> Outcome:
     """Run one call of `fn(**args)` through both planes. Never raises for a refusal or a tool error: see `Outcome`."""
     # The calls of one session run one after another (T3, decision 40): a question and its answer cannot be crossed.
     with getattr(store, "one_at_a_time", None) or contextlib.nullcontext():
-        call = Call(fn, args, who=who, judge=judge, answerer=answerer, store=store, tool=tool, options=options)
+        call = Call(fn, args, who=who, judge=judge, answerer=answerer, store=store, tool=tool)
         if call.begin():
             call.run()
         return call.outcome

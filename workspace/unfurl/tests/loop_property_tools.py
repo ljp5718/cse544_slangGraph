@@ -31,7 +31,6 @@ if shutil.which("cedar") is None and os.path.exists(os.path.join(_CARGO, "cedar"
     os.environ["PATH"] = _CARGO + os.pathsep + os.environ.get("PATH", "")
 
 from unfurl.answer import AlwaysYes, Scripted  # noqa: E402
-from unfurl.decide import Options  # noqa: E402
 from unfurl.engine import Call, Outcome  # noqa: E402
 from unfurl.examples import loop_tools_live as live  # noqa: E402
 from unfurl.judge import Judge  # noqa: E402
@@ -502,7 +501,6 @@ def run_engine(
     answerer: object | None = None,
     store: SessionStore | None = None,
     judge: Judge | None = None,
-    options: Options | None = None,
     monitored: bool = True,
     fn: Callable | None = None,
     args: Mapping[str, object] | None = None,
@@ -525,7 +523,6 @@ def run_engine(
         judge=_QuietJudge(judge if judge is not None else Judge()),
         answerer=answers,
         store=_QuietStore(store),
-        options=options,
     )
     answers.call = call
 

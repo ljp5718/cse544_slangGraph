@@ -294,11 +294,13 @@ are in [docs/loop.md](docs/loop.md).
       [docs/kernel-boundary.md](docs/kernel-boundary.md).
 13. **What a call learns is stored**: the class declarations, the manifest
     lines, and one Cedar permit per yes. The next call checks the policies
-    first, and asks only what they do not cover. The loop ends in one of three
+    first, and asks only what they do not cover. The loop ends in one of two
     ways:
     - the tool returns;
-    - a refusal;
-    - a budget runs out.
+    - a refusal (a no, a forbid, or an object that cannot be named).
+    - There is no limit on the number of questions in a call: the person ends a
+      long run of questions by saying no. (A budget of 100 questions per call,
+      refused with the reason `budget`, was removed on 2026-12-18.)
 14. **The loop is defined on tuples.** The first version had an eleven-field
     record; the user found it "doing too much and very easy to get wrong".
     The second version has two tuples:

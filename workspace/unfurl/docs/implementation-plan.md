@@ -3,6 +3,10 @@
 Status: plan, 2026-12-08. Phase 0 and Phases A, B and C are built and reviewed, the same day; see
 [DEVLOG.md](../DEVLOG.md).
 
+**Changed on 2026-12-18**: **no budget of questions** (DESIGN.md decision 13). `Options` and
+`max_questions` were removed: a call asks as many questions as its accesses need, and a refusal is a
+no, a forbid or an object that cannot be named. The budget's mentions below are marked.
+
 **Changed on 2026-12-10** (this plan is kept as written; the changes are marked where they apply):
 - **No reading ahead** (DESIGN.md decision 39). Rule R6, the `fetch` message, `Decisions.wanted`,
   `fetching`, `fetch_order`, the fetch budget, `Execution.can_fetch` and `fetch`, and `records.clash`,
@@ -270,7 +274,7 @@ Three points about it:
 
 ### 2.7 Failure and refusal
 
-**Refusal** is a no, a forbid, or a budget that runs out.
+**Refusal** is a no, a forbid, or a budget that runs out (the budget was removed on 2026-12-18).
 - Before the tool starts: the tool never runs. Nothing was performed except
   reads done ahead.
 - At a stop: `refused` is set, and the stop raises `Refused` inside the tool.
@@ -523,7 +527,7 @@ All paths are under `workspace/unfurl/`. "New" means the file does not exist.
 | `judge.py` (new) | the verdict on one record; the candidate permit | decision 19; loop.md §3.2 | A1 |
 | `answer.py` (new) | the question; the answerers | decision 20; loop.md §3.1 | A1 |
 | `session.py` (new) | the single session's permits, lines, classes; their removal | decisions 19, 21, 22; loop.md §6 | A1 |
-| `decide.py` (new) | the decision plane (§2.10): `decide`, the ordering policy, the budget of questions, `refused` | decisions 18, 29, 37; R1-R3 | A2 |
+| `decide.py` (new) | the decision plane (§2.10): `decide`, the ordering policy, the budget of questions (removed on 2026-12-18), `refused` | decisions 18, 29, 37; R1-R3 | A2 |
 | `loop.py` (new) | the message passing between the planes: `settle`, `reached`, `result` | decision 37; loop.md §3 | A2 |
 | `twin.py` (new) | the twin of a function | loop.md §1 (stops) | A2 |
 | `execute.py` (new) | the execution plane (§2.10): `gate`, `fetch`, the pins, refusing after `refuse` | decisions 24, 37; R5-R7; loop.md §4 | A2 |
@@ -1257,7 +1261,7 @@ Test command, from the repository root:
 
 | Agent | Owns | Reads | Delivers | Tests | Done when |
 | --- | --- | --- | --- | --- | --- |
-| A3 the decision plane and the loop | `decide.py`, `loop.py`, `tests/test_decide.py`, `tests/test_loop.py` | `records.py`, fixtures, §2.5-§2.7, [algorithm.py](../experiments/loop_dryrun/algorithm.py) | `decide`, the ordering policy as two small replaceable functions, the budget, `refuse`; `settle` and the four messages of §2.10 | on the fixtures with a fake analysis and a fake disk: the transcript of every run in loop-examples.md, event for event, with the one E6 difference of §2.9; a scripted no | all pass |
+| A3 the decision plane and the loop | `decide.py`, `loop.py`, `tests/test_decide.py`, `tests/test_loop.py` | `records.py`, fixtures, §2.5-§2.7, [algorithm.py](../experiments/loop_dryrun/algorithm.py) | `decide`, the ordering policy as two small replaceable functions, the budget (removed on 2026-12-18), `refuse`; `settle` and the four messages of §2.10 | on the fixtures with a fake analysis and a fake disk: the transcript of every run in loop-examples.md, event for event, with the one E6 difference of §2.9; a scripted no | all pass |
 | A5 the execution plane | `twin.py`, `execute.py`, `tests/test_twin.py`, `tests/test_execute.py` | §7, probes 3, 5, 6 | the twin; pass-through for sites that are not places; `each`, `enter`; pin; the code swap for decorated tools; the source check | closures, globals, `nonlocal`, comprehensions, nested helpers, loops, `with`, `try`/`finally`, a decorated tool, an async tool; a twin with an empty table behaves like the original on all 36 example tools | all pass |
 | A6 analysis, second part | `specialize.py`, `handles.py`, `tests/test_analyse_handles.py` | A4's catalogue, §6.3 | read-only opens as records at the `open`; handles opened before the call; socket and database records with `after`; loop templates; the current folder in the walker's state (§6.3) | the E1 and E2 fixtures; the `note` tool of DESIGN.md §7 now has a record; example 05's adapter gives create, connect, send, recv with the right `after` | all pass |
 
@@ -1342,7 +1346,7 @@ questions only in Phase B, when scripts are read and analysed.
 | `os.chdir("/srv/out")` then `open("report.txt", "w")` | one question, naming `/srv/out/report.txt`; no forecast difference is logged |
 | the same, with the folder read from a file | the write's question waits for that read |
 | a forbid on one of five records | the call is refused with no question about that record |
-| the budget of questions is reached | refused; the permits so far stay |
+| the budget of questions is reached (removed on 2026-12-18) | refused; the permits so far stay |
 
 ### 12.4 slangGraph accepts what is stored
 
@@ -1437,7 +1441,7 @@ Done by hand, because Corridor's `analyzePlan` is not available here.
 | The analysis touching live objects | `specialize.py` | only snapshots enter `known`; no method of a live handle is called by the analysis |
 | The base policy growing quietly | `programs.py` | a fixed, reviewed list, stored as visible permits |
 | A tool that swallows the refusal | `execute.py` | every later stop refuses; the outcome is refused whatever the tool returns |
-| Too many questions or reads | `loop.py` | budgets: questions per call, stops per call, bytes read ahead, loop passes unrolled |
+| Too many questions or reads | `loop.py` | budgets: questions per call (removed on 2026-12-18), stops per call, bytes read ahead, loop passes unrolled |
 | Secrets in the log | `session.py` | the log holds names and the first bytes of data, with a limit; pinned content is not logged |
 
 ## 16. Facts checked, and probes

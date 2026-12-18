@@ -45,8 +45,6 @@ there has one name, and is asked about when it has more.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from . import domain, hold
 from .records import (
     Access,
@@ -69,14 +67,7 @@ from .records import (
 from .judge import implied_permits
 from .runtime_classes import class_declaration
 
-__all__ = ["Options", "Decisions"]
-
-
-@dataclass
-class Options:
-    """The budget of one call. A call that goes beyond it is refused with the reason `budget`."""
-
-    max_questions: int = 100
+__all__ = ["Decisions"]
 
 
 def _key(access: Access) -> tuple[str, str]:
@@ -119,7 +110,6 @@ class Decisions:
         store: object,
         who: Caller,
         tool: str,
-        options: Options | None = None,
         classes: tuple[domain.DomainClass, ...] = (),
     ) -> None:
         self.judge = judge
@@ -127,7 +117,6 @@ class Decisions:
         self.store = store
         self.who = who
         self.tool = tool
-        self.options = options if options is not None else Options()
         self.refused: Refused | None = None
         self.questions: list[Question] = []
         self._acquired: set[tuple[str, str]] = set()
@@ -164,7 +153,8 @@ class Decisions:
     def decide(self, S: Analysis, known: Known, at: Where | None = None) -> None:
         """Check and ask for every record of `S` that is ready and not acquired, in program order.
 
-        Raises `Refused` (and keeps it in `refused`) at the first forbid, unnameable object, no, or budget.
+        Raises `Refused` (and keeps it in `refused`) at the first forbid, unnameable object or no. There is no
+        limit on the number of questions.
         """
         self._check()
         self._programmed = {a.where for a in S.accesses if _by_program(a, S)}
@@ -312,8 +302,6 @@ class Decisions:
         self._log(event)
 
     def _ask(self, accesses: list[Access], note: str = "") -> None:
-        if len(self.questions) >= self.options.max_questions:
-            self._refuse("budget")
         question = Question(self.who, self.tool, tuple(accesses), note)
         self.questions.append(question)
         event = {"event": "question", "n": len(self.questions), "accesses": [str(a) for a in accesses]}

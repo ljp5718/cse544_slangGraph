@@ -14,7 +14,7 @@ the final state of the folder are compared.
 | a no at a stop, inside `try`/`finally` that deletes | the delete does not happen; refused at a stop |
 | a tool that catches everything and carries on after a no | later stops refuse; nothing more is performed; refused |
 | a forbid on one of five records | refused with no question about it, nothing performed |
-| `Options(max_questions=2)` on E3 | refused, reason `budget`, nothing performed |
+| a no to the first delete on E3 | refused at a stop, the second delete never asked, nothing performed, the two earlier yeses kept |
 
 Tests marked `expectedFailure` state the correct behaviour and document a defect of the engine as it is today (none at present).
 """
@@ -30,7 +30,6 @@ import unittest
 if shutil.which("cedar") is None and os.path.exists(os.path.expanduser("~/.cargo/bin/cedar")):
     os.environ["PATH"] = os.path.expanduser("~/.cargo/bin") + os.pathsep + os.environ.get("PATH", "")
 
-from unfurl.decide import Options  # noqa: E402
 from unfurl.examples import loop_tools_live as live  # noqa: E402
 from unfurl.judge import Judge  # noqa: E402
 from unfurl.session import SessionStore  # noqa: E402
@@ -461,19 +460,19 @@ class ForbidOnOneOfFiveRecords(unittest.TestCase):
         self.assertEqual(questions(run), [])
 
 
-# ---------------------------------------------------------------------------------------------- the budget
-class BudgetOfQuestions(unittest.TestCase):
-    def test_two_questions_on_e3_refuse_with_the_reason_budget(self) -> None:
+# ------------------------------------------------------------------------------------ a no to the first delete
+class NoToTheFirstDelete(unittest.TestCase):
+    def test_a_no_to_the_first_delete_on_e3_refuses_and_keeps_the_earlier_yeses(self) -> None:
         c = case("e3")
-        root = worlds().fresh("budget", c)
+        root = worlds().fresh("no-first-delete", c)
         before = t.snapshot(root)
         store = worlds().keep(SessionStore())
-        run = t.run_engine(c, root, options=Options(max_questions=2), store=store)
+        run = t.run_engine(c, root, answerer=t.no_at(3), store=store)
         outcome = run.outcome
         # Decision 39: the third question (the first delete) waits on the job, which the tool reads first.
         self.assertEqual(outcome.end, "refused at a stop")
-        self.assertEqual(outcome.reason, "budget")
-        self.assertEqual(len(outcome.questions), 2)
+        self.assertTrue(outcome.reason.startswith("no: file::delete"), outcome.reason)
+        self.assertEqual(len(outcome.questions), 3)  # the second delete is never asked
         self.assertEqual(t.engine_writes(outcome, root), [])
         self.assertEqual([p for p in performed(run) if p[3] == "tool"], [], "the tool changed something")
         self.assertEqual(t.snapshot(root), before, "the folder changed")
@@ -481,15 +480,8 @@ class BudgetOfQuestions(unittest.TestCase):
         for action, resource, failed, by in performed(run):
             self.assertEqual((action.split("::")[1], by), ("read", "engine"))
             self.assertIn((action, resource), questions(run))
-        # the permits of the two yeses stay (loop.md §6)
+        # the permits of the two yeses before the no stay (loop.md §6)
         self.assertEqual(len([p for p in store.permits() if p.origin == "answer"]), 2)
-
-    def test_the_budget_is_not_hit_when_it_is_large_enough(self) -> None:
-        c = case("e3")
-        root = worlds().fresh("budget-enough", c)
-        run = t.run_engine(c, root, options=Options(max_questions=5))
-        self.assertEqual(run.outcome.end, "returned", run.outcome.reason)
-        self.assertEqual(len(run.outcome.questions), 5)
 
 
 if __name__ == "__main__":
