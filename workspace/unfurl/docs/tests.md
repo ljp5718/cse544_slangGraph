@@ -5,7 +5,7 @@ it. Five files are described here in detail (§1-§5); the others are described 
 they test (last column of the summary table).
 
 The numbers were produced on 2026-12-10 by running the commands shown, from the repository root,
-`/scratch/ljp5718/slanggraph`, with the Python of the project (`.uv-venv/bin/python`, version 3.12). There
+with the Python of the project (`.uv-venv/bin/python`, version 3.12). There
 is no `pytest` here; the tests use `unittest` from the standard library.
 
 ## Words used on this page

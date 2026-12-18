@@ -7,7 +7,7 @@ permit (
   resource
 ) when {
   context.tool == slangGraph::Tool::"reader" &&
-  resource.selector == "/scratch/ljp5718/slanggraph/workspace/unfurl/experiments/loop_dryrun/out/bin/reader"
+  resource.selector == "…/out/bin/reader"
 };
 @unfurl("answer")
 @session("s-0001")
@@ -29,5 +29,5 @@ permit (
   resource
 ) when {
   context.tool == slangGraph::Tool::"reader" &&
-  resource.selector == "/scratch/ljp5718/slanggraph/workspace/unfurl/experiments/loop_dryrun/out/bin/work/abc.txt"
+  resource.selector == "…/out/bin/work/abc.txt"
 };

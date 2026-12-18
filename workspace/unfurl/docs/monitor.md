@@ -70,11 +70,11 @@ find things the analyzer missed.
 1. It works out which directories belong to the Python runtime (the standard
    library, `site-packages`, the virtual environment, the user's
    site-packages) and stores them as "roots" ([monitor.py:511-527](../monitor.py#L511)).
-   On this machine they are:
+   For this project they are (`<repository>` is the repository root):
    ```
-   /home/grads/ljp5718/.local/lib/python3.12/site-packages/
-   /scratch/ljp5718/slanggraph/.uv-venv/
-   /scratch/ljp5718/slanggraph/.uv-venv/lib/python3.12/ ... (site-packages, dist-packages)
+   ~/.local/lib/python3.12/site-packages/
+   <repository>/.uv-venv/
+   <repository>/.uv-venv/lib/python3.12/ ... (site-packages, dist-packages)
    /usr/lib/python3.12/
    ```
    The base prefix is left out on purpose, because it is often `/usr`.
@@ -318,7 +318,7 @@ with monitor.activate(allowed + [Op("env", "read", "API_TOKEN")]) as run:
 Command and output:
 
 ```
-$ cd /scratch/ljp5718/slanggraph
+$ cd cse544_slangGraph   # the repository root
 $ PYTHONPATH=workspace .uv-venv/bin/python demo_monitor.py
 1. enforce (the default)
    stopped: env::read API_TOKEN is not allowed | exc.op = Op(cls='env', op='read', obj='API_TOKEN')
@@ -430,7 +430,7 @@ D8; those rows stay, marked fixed. D5 and D7 are open.
 ## 7. Running the tests
 
 ```
-cd /scratch/ljp5718/slanggraph
+cd cse544_slangGraph   # the repository root
 PYTHONPATH=workspace .uv-venv/bin/python -m unittest discover -s workspace/unfurl/tests -t workspace -p 'test_monitor.py'
 ```
 

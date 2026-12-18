@@ -133,7 +133,7 @@ I ran the function on a folder with a symlink `link` that points to `real`
 (`vocab_demo.py`):
 
 ```
-$ cd /scratch/ljp5718/slanggraph
+$ cd cse544_slangGraph   # the repository root
 $ PYTHONPATH=workspace .uv-venv/bin/python vocab_demo.py
 file   '$D/link/../real/a.txt'                          -> '$D/real/a.txt'
 file   '$D/deep/../a.txt'                               -> '$D/real/a.txt'
@@ -317,7 +317,7 @@ a tool needs them) and prints the value, its `origin` and, for an `Unknown`, its
 `deps`, `why` and `of`. Output, unedited (re-run on 2026-12-10):
 
 ```
-$ cd /scratch/ljp5718/slanggraph
+$ cd cse544_slangGraph   # the repository root
 $ PYTHONPATH=workspace .uv-venv/bin/python values_demo.py
 constant: Known('/data/fixed.txt')  origin=[]
 from_arg: Known('X.TXT')  origin=['arg:name']
@@ -469,7 +469,7 @@ pass) covers naming:
 The rest is covered through the other test files:
 
 ```
-cd /scratch/ljp5718/slanggraph
+cd cse544_slangGraph   # the repository root
 PYTHONPATH=workspace .uv-venv/bin/python -m unittest discover -s workspace/unfurl/tests -t workspace -p 'test_vocab.py'
 PYTHONPATH=workspace .uv-venv/bin/python -m unittest discover -s workspace/unfurl/tests -t workspace
 ```

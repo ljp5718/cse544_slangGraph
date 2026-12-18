@@ -13,7 +13,7 @@ The first pipeline's demo, `demo.py` (nine calls through `UnfurlHostExecutor`), 
 with that pipeline.
 
 The table of §1 was produced on 2026-12-07 and re-checked against the walker on 2026-12-10. Commands are run from
-the repository root, `/scratch/ljp5718/slanggraph`, with `.uv-venv/bin/python` (Python 3.12).
+the repository root, with `.uv-venv/bin/python` (Python 3.12).
 
 ## Words used on this page
 
