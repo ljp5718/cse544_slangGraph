@@ -3,7 +3,9 @@
 Specification: docs/implementation-plan.md §9 and docs/loop.md §3.2, §6 (decisions 21, 22, 30).
 
 There is one session, the life of the engine. The store keeps, in one private
-folder:
+folder of its own, always new and named with the session's start time
+(`<root>-<YYYYmmdd>-<HHMMSS>`, or `unfurl-session-<YYYYmmdd>-<HHMMSS>-<random>`
+in the temporary folder; DESIGN.md decision 42), everything it records:
 
 | file              | holds                                                         |
 | ----------------- | ------------------------------------------------------------- |
@@ -12,6 +14,7 @@ folder:
 | `classes.slp`     | the class blocks declared so far                              |
 | `log.jsonl`       | every event the loop logs, strings cut to 200 characters      |
 | `performed.jsonl` | one line per access performed, as it is performed (dec. 41)   |
+| `artifacts/`      | slangGraph's Cedar files of each call (`loop_executor`)       |
 
 The loop decides from the permits (`permits_text`) and never from the stored
 lines: `manifest_text` is for a reviewer and for checking with slangGraph.
@@ -35,6 +38,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -48,8 +52,6 @@ __all__ = ["SessionStore"]
 
 #: A string in a log event is cut to this many characters.
 LOG_LIMIT = 200
-
-_FILES = ("permits.cedar", "lines.jsonl", "classes.slp", "log.jsonl", "performed.jsonl")
 
 #: Whether a store keeps its folder when something went wrong (decision 41), unless it is told otherwise. The test
 #: suite turns it off (`tests/__init__.py`), so that its many failing calls leave no folders behind.
@@ -75,6 +77,28 @@ def _cut(value: object) -> object:
     return value
 
 
+def _new_folder(name: Path) -> Path:
+    """A new folder `<name>-<YYYYmmdd>-<HHMMSS>`, with `-2`, `-3`, ... when that name is taken (decision 42).
+
+    It is made by one `mkdir`, which fails when the name exists: a session never writes into a folder that was there
+    before, and `name` itself is never written to.
+    """
+    name = Path(os.path.abspath(name))
+    if not name.name:
+        raise ValueError("a session folder needs a name, not a root directory")
+    name.parent.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    number = 1
+    while True:
+        folder = name.with_name(f"{name.name}-{stamp}" + (f"-{number}" if number > 1 else ""))
+        try:
+            folder.mkdir(mode=0o700)
+        except FileExistsError:
+            number += 1
+            continue
+        return folder
+
+
 def _outside_any_watch(write: object, *args: object) -> object:
     """Run one of the store's own writes in an empty context. The monitor watches one context
     (`monitor.Monitor.activate`), and the store's files are the engine's, never the tool's: a write made while a
@@ -94,18 +118,19 @@ class SessionStore:
     """
 
     def __init__(self, root: str | os.PathLike | None = None, *, keep_on_error: bool | None = None) -> None:
+        """`root` names the session's folder; the folder made is always new: `<root>-<YYYYmmdd>-<HHMMSS>`
+        (decision 42). With no `root`, it is `unfurl-session-<YYYYmmdd>-<HHMMSS>-<random>` in the temporary folder.
+        `store.root` is the folder made."""
         #: Keep the folder at `end()` when something went wrong (decision 41); `None` means `KEEP_ON_ERROR`.
         self.keep_on_error = KEEP_ON_ERROR if keep_on_error is None else keep_on_error
         #: The first thing that went wrong, if anything did (`note_trouble`).
         self.trouble: str | None = None
         self._calls = 0
         self._lock = threading.RLock()
-        self._temporary = root is None
         if root is None:
-            self._root = Path(tempfile.mkdtemp(prefix="unfurl-session-"))
+            self._root = Path(tempfile.mkdtemp(prefix=f"unfurl-session-{time.strftime('%Y%m%d-%H%M%S')}-"))
         else:
-            self._root = Path(root)
-            self._root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self._root = _new_folder(Path(root))
         os.chmod(self._root, 0o700)
         self._permits: list[Permit] = []
         self._lines: list[Line] = []
@@ -241,8 +266,7 @@ class SessionStore:
     def end(self) -> None:
         """Remove everything the session kept, on disk and in memory. Calling it again does nothing.
 
-        A temporary folder is removed whole. A folder the caller gave is not: only the files written
-        here are removed, and the folder if that leaves it empty.
+        The folder is the session's own (decision 42), so it is removed whole, `artifacts/` included.
 
         When something went wrong (`note_trouble`, or the program is ending with an uncaught exception) and
         `keep_on_error` is on, the files stay for review: a `kept` event is logged and the folder's path is
@@ -269,18 +293,7 @@ class SessionStore:
             if keep:
                 print(f"unfurl: the session's files are kept for review in {self._root} ({self.trouble})", file=sys.stderr)
                 return
-            if self._temporary:
-                shutil.rmtree(self._root, ignore_errors=True)
-                return
-            for name in _FILES:
-                try:
-                    os.unlink(self._root / name)
-                except FileNotFoundError:
-                    pass
-            try:
-                self._root.rmdir()
-            except OSError:
-                pass  # not empty: it holds something that is not ours
+            shutil.rmtree(self._root, ignore_errors=True)
 
     # ---- internals
     def _require_open(self) -> None:

@@ -239,13 +239,19 @@ would run the code before it again ([loop.md](loop.md) §3.1).
 | `classes.slp` | the class blocks declared so far | `declare` |
 | `log.jsonl` | every event the loop logs, strings cut to 200 characters: each call's `call` and `end` events, verdicts, questions, answers, refusals, and `kept` when the folder is kept (decision 41) | `log` |
 | `performed.jsonl` | one line per access performed, appended the moment it is performed: `call`, `n`, `by` (`engine`, `tool`, `program <argv[0]>`), `action`, `object`, `where`, `ok`, and `error` when it failed. What an access returned is never written. (decision 41) | `performed`, called by `engine.Call` |
+| `artifacts/` | slangGraph's Cedar files of each call, `artifacts/<call>-<tool>/` | `loop_executor` |
 
 ([session.py:44](../session.py#L44)). The loop decides from the permits (`permits_text`) and **never from the
 stored lines**. `manifest_text` is for a reviewer and for checking with slangGraph.
 
-With no `root`, the folder is a private temporary one (`tempfile.mkdtemp`, prefix `unfurl-session-`).
-A given `root` is created if it does not exist. The folder is mode 0700 and each file 0600. No user
-or session name is ever put in a path (`Paths.test_no_user_or_session_text_in_any_path`).
+The folder is always new and named with the session's start time (decision 42):
+- with no `root`, it is a private temporary one: `tempfile.mkdtemp`, prefix `unfurl-session-<YYYYmmdd>-<HHMMSS>-`;
+- with a `root`, it is `<root>-<YYYYmmdd>-<HHMMSS>`, with `-2`, `-3`, ... when that name is taken.
+
+It is made by one `mkdir`, which fails if the name exists (`_new_folder`), so a session never writes into a folder
+that was there before, and `root` itself is never written to. `root` is made absolute first, so a tool that changes
+the working folder does not move the session's files. The folder is mode 0700 and each file 0600. No user or
+session name is ever put in a path (`Paths.test_no_user_or_session_text_in_any_path`).
 
 ### 4.2 The methods
 
@@ -297,10 +303,8 @@ The store has a lock, so it can be used from more than one thread.
 
 ### 4.4 The end of the session
 
-`end()` empties the store, and removes the folder if it was temporary. For a folder the caller
-gave, only the files written here are removed, and the folder if that leaves it empty
-([session.py:229](../session.py#L229)). It is registered with `atexit`, so a temporary folder is removed when
-the process ends. After `end()`, `add` and `declare` raise `RuntimeError`, and `log` does nothing.
+`end()` empties the store and removes its folder whole, `artifacts/` included: the folder is always the session's
+own (decision 42). It is registered with `atexit`, so the folder is removed when the process ends. After `end()`, `add` and `declare` raise `RuntimeError`, and `log` does nothing.
 
 **Kept when something went wrong** (decision 41). Something went wrong when:
 - a call raised;

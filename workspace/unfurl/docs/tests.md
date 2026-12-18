@@ -73,7 +73,7 @@ when a defect is fixed, its test must be un-marked in the same change.
 | [test_loop.py](../tests/test_loop.py) | 15 | The loop and the decision plane against the reference loop, event for event. | [planes.md](planes.md) §7 |
 | [test_judge.py](../tests/test_judge.py) | 45 | The judge: one verdict per record, with the real `cedar` program. | [judge-answer-session.md](judge-answer-session.md) |
 | [test_answer.py](../tests/test_answer.py) | 20 | The answerers: the printed question, the default of no, fixed rules for tests. | [judge-answer-session.md](judge-answer-session.md) |
-| [test_session.py](../tests/test_session.py) | 36 | The session store: what one session keeps, and that `end()` leaves nothing. | [judge-answer-session.md](judge-answer-session.md) |
+| [test_session.py](../tests/test_session.py) | 38 | The session store: what one session keeps, one new time-stamped folder per session (decision 42), and that `end()` leaves nothing. | [judge-answer-session.md](judge-answer-session.md) |
 | [test_runtime_classes.py](../tests/test_runtime_classes.py) | 10 | The class blocks and the owner's ceiling every manifest uses. | §4 below |
 | [test_loop_examples.py](../tests/test_loop_examples.py) | 23 | E1-E7 end to end through slangGraph's `ToolNode`, real Cedar, real files. | [loop-examples.md](loop-examples.md) |
 | [test_loop_failures.py](../tests/test_loop_failures.py) | 33 | Failure and refusal end to end: a missing file, a forbid on each record, a no to E3's first delete. | [implementation-plan.md](implementation-plan.md) §12.3 |

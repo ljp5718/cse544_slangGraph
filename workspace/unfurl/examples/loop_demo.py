@@ -5,8 +5,9 @@ Run from the repository root:
     PATH=$HOME/.cargo/bin:$PATH PYTHONPATH=workspace .uv-venv/bin/python workspace/unfurl/examples/loop_demo.py
     ... --yes          answer yes to every question (decision 20: the development default)
     ... --only e3 e6   run some examples only
-    ... --keep DIR     keep each example's session folder under DIR/<example> instead of removing it, and print
-                       what is in it: permits.cedar, lines.jsonl, classes.slp, log.jsonl, artifacts/
+    ... --keep DIR     keep each example's session folder, DIR/<example>-<YYYYmmdd>-<HHMMSS>, instead of removing it,
+                       and print what is in it: permits.cedar, lines.jsonl, classes.slp, log.jsonl,
+                       performed.jsonl, artifacts/. Each run makes new folders (decision 42).
 
 Everything happens in a temporary folder that is removed at the end: the examples' `/srv`, `/etc` and
 `/var` live under it (`loop_tools_live.ROOT`). Each example runs its calls in one session, as
@@ -95,7 +96,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--yes", action="store_true", help="answer yes to every question")
     parser.add_argument("--only", nargs="*", default=None, help="examples to run, such as e3 e6")
-    parser.add_argument("--keep", metavar="DIR", default=None, help="keep each session's folder under DIR/<example>")
+    parser.add_argument("--keep", metavar="DIR", default=None,
+                        help="keep each session's folder, DIR/<example>-<YYYYmmdd>-<HHMMSS> (new on every run)")
     options = parser.parse_args()
     root = tempfile.mkdtemp(prefix="unfurl-demo-")
     saved = {k: os.environ.get(k) for k in ("REPORT_MODE", "HOOK_SCRIPT", "REPORT_STYLE", "DEBUG")}
@@ -106,7 +108,7 @@ def main() -> int:
                  for name, fn in live.TOOLS.items()}  # fmt: skip
         plan = calls(root)
         for name in options.only or list(plan):
-            # one session per example; with --keep, in a folder that is not removed afterwards
+            # one session per example; with --keep, in a new folder DIR/<example>-<time> that is not removed afterwards
             store = SessionStore(root=os.path.join(options.keep, name)) if options.keep else SessionStore()
             answerer = AlwaysYes() if options.yes else StdinAnswerer()
             security, executor = secure_loop([tools[name]], answerer=answerer, store=store)

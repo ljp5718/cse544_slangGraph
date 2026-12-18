@@ -1717,3 +1717,33 @@ Built (DESIGN.md decision 41):
     or enforcing, sees or refuses them. `test_it_also_takes_an_outcome` (`missed == []`) now checks this too.
 - **Result:** 1521 tests, OK (121 s). That is 1510 plus the 11 of `tests/test_record.py`. `tests/test_out_of_order.py` is
   unchanged and passes.
+
+## 2026-12-18: decision 42, one new time-stamped folder per session, with everything inside it
+
+The user: "for both sessionstore and --keep, let us just append timestamp so we never overwrite. also ensure the
+artifacts/ folder is also inside this parent folder. like all logging files and folders should be inside this folder".
+
+- **Reproduced first:** two `--keep` runs into one folder, then a third run on it that ended cleanly.
+  - The second run appended to the first run's log and `performed.jsonl` (the call numbers read 1 2 1 2).
+  - It replaced `permits.cedar`.
+  - It silently failed to save its own artifacts: `copytree` into an existing `0001-cleanup` fails, and the
+    `OSError` is swallowed.
+  - The third run's `end()` deleted both runs' logs.
+- **Built:**
+  - `session._new_folder` makes `<root>-<YYYYmmdd>-<HHMMSS>`, with `-2`, ... when the name is taken, by one exclusive
+    `mkdir`.
+  - The default temporary folder is `unfurl-session-<YYYYmmdd>-<HHMMSS>-<random>`.
+  - `end()` removes the session's folder whole, since it is always the session's own. `_FILES` and `_temporary` are
+    gone.
+  - `loop_demo.py --keep DIR` keeps `DIR/<example>-<time>`.
+- **Closed on the way:** a relative `root` was used as given, so a tool that changed the working folder would have
+  moved where the log was written. It is made absolute now.
+- **`artifacts/` was already inside the session folder.** Outside it there is only slangGraph's working folder for a
+  Cedar check, which libs/ makes in the system temporary folder and which is removed after each check.
+- **Tests:** in `test_session.py`, two tests that assumed a given folder is reused were replaced, and two were added
+  (the temporary folder's name, a relative name made absolute). It now has 38 tests.
+- **Documents:** DESIGN.md decision 42, README, docs/judge-answer-session.md §4.1 and §4.4, docs/tests.md, and the
+  demo's docstring and `--keep` help.
+- **Result:** 1523 tests, OK (127 s).
+- **Checked by hand:** `--keep DIR` twice gave `e3-20261218-085303` and `e3-20261218-085305`. Each holds all six
+  entries, the first was byte for byte unchanged by the second, and nothing was left in /tmp.

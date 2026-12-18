@@ -826,7 +826,33 @@ nothing recorded how a call ended, and the exit handler removed the files exactl
     - The folder `artifacts/<n>-<tool>` now carries the call's number, the same `call` as in both files, so a call
       refused before slangGraph's check leaves a gap in the folder numbers.
 
-Open points (loop.md §14), after decisions 27-41: none. The tie-break among
+42. **One new folder per session, named with its start time, and everything the session records is inside it** (the
+    user, 2026-12-18: "for both sessionstore and --keep, let us just append timestamp so we never overwrite. also
+    ensure the artifacts/ folder is also inside this parent folder. like all logging files and folders should be
+    inside this folder").
+    - **The reason.** Reproduced on 2026-12-18: a second run given the same folder
+      - appended to the first run's logs (the call numbers read 1 2 1 2);
+      - replaced its permits, lines and classes;
+      - silently failed to save its own Cedar files (`0001-cleanup` existed).
+
+      A third run that ended cleanly then deleted both runs' logs.
+    - **A session's folder is always new.**
+      - `SessionStore(root=X)` makes `X-<YYYYmmdd>-<HHMMSS>`, with `-2`, `-3`, ... added when that name is taken.
+      - With no `root`, the folder is `<tmp>/unfurl-session-<YYYYmmdd>-<HHMMSS>-<random>`.
+      - Either way it is made by one `mkdir`, which fails when the name exists, so no session writes into a folder
+        that was there before, and `X` itself is never written to.
+      - `X` is made absolute when the store is made, so a tool that changes the working folder does not move it.
+    - **`--keep DIR`** therefore keeps each example's session in `DIR/<example>-<YYYYmmdd>-<HHMMSS>`, and running it
+      again adds new folders.
+    - **Everything the session records is inside its folder:** `permits.cedar`, `lines.jsonl`, `classes.slp`,
+      `log.jsonl`, `performed.jsonl` and `artifacts/`. The folder belongs to the session, so a clean `end()` removes it
+      whole, `artifacts/` included. Before, a folder the caller gave kept `artifacts/` and anything else put there.
+    - **Outside the folder** there is only slangGraph's own working folder for a Cedar check
+      (`<tmp>/slanggraph-cedar-artifacts-…`), and only while the check runs. The loop copies the bundle it keeps into
+      `artifacts/`, and the folder is removed after the check. Where slangGraph makes it is decided in libs/, which
+      this work does not change.
+
+Open points (loop.md §14), after decisions 27-42: none. The tie-break among
 ready questions stays replaceable (decision 18); the choice of which read is
 fetched first went with decision 39.
 

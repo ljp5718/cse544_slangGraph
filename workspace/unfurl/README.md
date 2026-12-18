@@ -34,7 +34,8 @@ calls each. Their files live in a temporary folder that is removed at the end.
 .uv-venv/bin/python workspace/unfurl/examples/loop_demo.py --keep /tmp/unfurl-runs  # keep the session files
 ```
 
-With `--keep DIR`, each example's session files stay in `DIR/<example>` (see the last section).
+With `--keep DIR`, each example's session files stay in a new folder, `DIR/<example>-<YYYYmmdd>-<HHMMSS>`, so
+running it again never touches an earlier run (see the last section).
 
 ## Run your own tool
 
@@ -114,8 +115,16 @@ executor.close()  # ends the session and removes its files
 
 ## Where the session's files are
 
-Each `SessionStore` keeps one folder, `store.root`; by default a new temporary folder named
-`unfurl-session-…`.
+Each `SessionStore` keeps everything it records in one folder, `store.root`. The folder is always new and
+named with the session's start time, so a run never overwrites another:
+
+| Made with | Folder |
+| --- | --- |
+| `SessionStore()` | `<tmp>/unfurl-session-<YYYYmmdd>-<HHMMSS>-<random>` |
+| `SessionStore(root="runs/mine")` | `runs/mine-<YYYYmmdd>-<HHMMSS>` (`-2`, `-3`, ... if two start in the same second); `runs/mine` itself is never written to |
+| `loop_demo.py --keep DIR` | `DIR/<example>-<YYYYmmdd>-<HHMMSS>` |
+
+All of these are inside it:
 
 | File | Holds |
 | --- | --- |
@@ -133,14 +142,15 @@ jq -c 'select(.event=="call" or .event=="end")' log.jsonl     # how each call st
 jq -r '"\(.call).\(.n) \(.by): \(.action) \(.object) \(if .ok then "ok" else .error end)"' performed.jsonl
 ```
 
-The files are removed when the session ends: at `store.end()` or `executor.close()`, or when the
-program exits. They are kept, and their folder's path printed, when something went wrong: a call
-raised, the engine failed, or the program ended with an uncaught exception. To keep them always,
-give the store a folder, drop its exit handler, and do not end it:
+The folder is removed, whole, when the session ends: at `store.end()` or `executor.close()`, or when
+the program exits. It is kept, and its path printed, when something went wrong: a call raised, the
+engine failed, or the program ended with an uncaught exception. To keep it always, give the store a
+name, drop its exit handler, and do not end it:
 
 ```python
 import atexit
 
-store = SessionStore(root="runs/mine")
+store = SessionStore(root="runs/mine")   # the folder is runs/mine-<YYYYmmdd>-<HHMMSS>
 atexit.unregister(store.end)
+print(store.root)
 ```

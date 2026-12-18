@@ -339,28 +339,57 @@ class Ending(unittest.TestCase):
         store.log({"a": 1})
         self.assertEqual(sorted(os.listdir(store.root)), ["classes.slp", "lines.jsonl", "log.jsonl", "permits.cedar"])
 
-    def test_a_given_root_is_emptied_of_our_files_only(self) -> None:
+    # ---- one new folder per session, named with its start time (DESIGN.md decision 42)
+    def test_a_given_name_is_never_written_to_and_the_session_folder_goes_whole(self) -> None:
         parent = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, parent, ignore_errors=True)
-        root = parent / "inspect-me"
-        store = SessionStore(root)
-        self.assertEqual(store.root, root)
+        name = parent / "inspect-me"
+        name.mkdir()
+        (name / "mine.txt").write_text("keep me")
+        store = SessionStore(name)
+        self.assertEqual(store.root.parent, parent)
+        self.assertRegex(store.root.name, r"\Ainspect-me-\d{8}-\d{6}\Z")
         store.add(permit(), line())
-        (root / "mine.txt").write_text("keep me")
+        (store.root / "artifacts" / "0001-cleanup").mkdir(parents=True)
         store.end()
-        self.assertEqual(os.listdir(root), ["mine.txt"])
-        # and an untouched folder of ours is removed whole
-        other = SessionStore(parent / "second")
-        other.add(permit())
-        other.end()
-        self.assertFalse((parent / "second").exists())
+        self.assertFalse(store.root.exists())  # the session's own folder goes whole, artifacts/ included
+        self.assertEqual(os.listdir(name), ["mine.txt"])  # the folder of the given name is untouched
 
-    def test_a_given_root_keeps_what_it_holds_across_a_reopen_of_the_same_name(self) -> None:
+    def test_two_sessions_given_the_same_name_never_share_a_folder(self) -> None:
         parent = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, parent, ignore_errors=True)
-        store = SessionStore(parent / "a")
-        store.end()
-        self.assertFalse((parent / "a").exists())
+        first = SessionStore(parent / "run")
+        first.log({"event": "first"})
+        second = SessionStore(parent / "run")  # most likely in the same second: it gets "-2"
+        second.log({"event": "second"})
+        self.assertNotEqual(first.root, second.root)
+        self.assertRegex(second.root.name, r"\Arun-\d{8}-\d{6}(-\d+)?\Z")
+        for store, event in ((first, "first"), (second, "second")):
+            rows = [json.loads(x) for x in (store.root / "log.jsonl").read_text().splitlines()]
+            self.assertEqual(rows, [{"event": event}])
+        second.end()
+        self.assertTrue(first.root.exists())  # ending one session does not touch the other
+        first.end()
+        self.assertEqual(os.listdir(parent), [])
+
+    def test_the_temporary_folder_name_carries_the_start_time(self) -> None:
+        store = SessionStore()
+        self.addCleanup(store.end)
+        self.assertRegex(store.root.name, r"\Aunfurl-session-\d{8}-\d{6}-")
+
+    def test_a_relative_name_is_made_absolute(self) -> None:
+        parent = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, parent, ignore_errors=True)
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(parent)
+        store = SessionStore("runs/mine")
+        self.addCleanup(store.end)
+        os.chdir(here)  # a tool that changes the working folder does not move the session's files
+        store.log({"event": "after the move"})
+        self.assertTrue(store.root.is_absolute())
+        self.assertEqual(store.root.parent, parent.resolve() / "runs")
+        self.assertTrue((store.root / "log.jsonl").exists())
 
     def test_the_temporary_folder_is_removed_at_exit(self) -> None:
         import subprocess
