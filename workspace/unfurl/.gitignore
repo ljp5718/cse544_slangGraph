@@ -1,0 +1,5 @@
+# Build output of the dry-run experiment: compiled by experiments/loop_dryrun when it runs; machine-specific.
+experiments/loop_dryrun/out/bin/
+# The repository's own .gitignore ignores every folder named `lib/`; this one holds the sources of the kernel-boundary
+# experiment (`tools_k.py`, imported by `kernel_probe.py`), so it is kept.
+!experiments/kernel_boundary/lib/

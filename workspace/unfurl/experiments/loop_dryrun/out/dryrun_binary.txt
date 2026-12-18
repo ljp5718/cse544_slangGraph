@@ -1,0 +1,67 @@
+### binary: DEBUG=false, session s-0001
+
+call reader as alice, session s-0001; the tool's environment has DEBUG=false
+  record  ⟨reader: exec #1, proc::exec, …/out/bin/reader, asked before it starts, always⟩
+  ask Q1   reader wants proc::exec …/out/bin/reader (reader: exec #1). Allow for session s-0001? [y/N] -> yes
+  exec    names in the binary's strings that the environment has: ['DEBUG']
+  record  ⟨reader: exec #2, env::read, DEBUG, value 'false', always⟩
+  ask Q2   reader wants env::read DEBUG (reader: exec #2). Allow for session s-0001? [y/N] -> yes
+  exec    the program starts with the environment {'DEBUG': 'false'}
+  held    execve …/out/bin/reader
+  start   the exec answered before starting; it goes on
+  held    openat /etc/ld.so.cache flags=0o2000000
+  base    the loader's read: base policy, not asked
+  held    openat /lib/x86_64-linux-gnu/libc.so.6 flags=0o2000000
+  base    the loader's read: base policy, not asked
+  held    openat …/out/bin/work/abc.txt flags=0o0
+  defer   read-only open of …/out/bin/work/abc.txt: stand-in at fd 3; asked at its first read, if any
+  end: the program exited; questions: 2; never asked (stand-in never read): ['…/out/bin/work/abc.txt']
+
+### binary: DEBUG=true, session s-0001
+
+call reader as alice, session s-0001; the tool's environment has DEBUG=true
+  record  ⟨reader: exec #1, proc::exec, …/out/bin/reader, asked before it starts, always⟩
+  cedar   allow (stored permit)
+  exec    names in the binary's strings that the environment has: ['DEBUG']
+  record  ⟨reader: exec #2, env::read, DEBUG, value 'true', always⟩
+  cedar   allow (stored permit)
+  exec    the program starts with the environment {'DEBUG': 'true'}
+  held    execve …/out/bin/reader
+  start   the exec answered before starting; it goes on
+  held    openat /etc/ld.so.cache flags=0o2000000
+  base    the loader's read: base policy, not asked
+  held    openat /lib/x86_64-linux-gnu/libc.so.6 flags=0o2000000
+  base    the loader's read: base policy, not asked
+  held    openat …/out/bin/work/abc.txt flags=0o0
+  defer   read-only open of …/out/bin/work/abc.txt: stand-in at fd 3; asked at its first read, if any
+  held    read(fd 3): first use of the stand-in for …/out/bin/work/abc.txt
+  record  ⟨reader: read #7, file::read, …/out/bin/work/abc.txt, always⟩
+  ask Q1   reader wants file::read …/out/bin/work/abc.txt (reader: read #7). Allow for session s-0001? [y/N] -> yes
+  swap    the real …/out/bin/work/abc.txt now sits at fd 3; the read goes on
+reader printed: line one of abc.txt
+  end: the program exited; questions: 1; never asked (stand-in never read): none
+
+### binary: DEBUG=true, session s-0001
+
+call reader as alice, session s-0001; the tool's environment has DEBUG=true
+  record  ⟨reader: exec #1, proc::exec, …/out/bin/reader, asked before it starts, always⟩
+  cedar   allow (stored permit)
+  exec    names in the binary's strings that the environment has: ['DEBUG']
+  record  ⟨reader: exec #2, env::read, DEBUG, value 'true', always⟩
+  cedar   allow (stored permit)
+  exec    the program starts with the environment {'DEBUG': 'true'}
+  held    execve …/out/bin/reader
+  start   the exec answered before starting; it goes on
+  held    openat /etc/ld.so.cache flags=0o2000000
+  base    the loader's read: base policy, not asked
+  held    openat /lib/x86_64-linux-gnu/libc.so.6 flags=0o2000000
+  base    the loader's read: base policy, not asked
+  held    openat …/out/bin/work/abc.txt flags=0o0
+  defer   read-only open of …/out/bin/work/abc.txt: stand-in at fd 3; asked at its first read, if any
+  held    read(fd 3): first use of the stand-in for …/out/bin/work/abc.txt
+  record  ⟨reader: read #7, file::read, …/out/bin/work/abc.txt, always⟩
+  cedar   allow (stored permit)
+  swap    the real …/out/bin/work/abc.txt now sits at fd 3; the read goes on
+reader printed: line one of abc.txt
+  end: the program exited; questions: 0; never asked (stand-in never read): none
+

@@ -1,0 +1,5 @@
+file read /home/alice/jobs/tonight.txt need
+env read REPORT_MODE need
+file delete /srv/data/a.csv need
+file delete /srv/data/b.csv need
+file write /srv/reports/cleanup.txt need

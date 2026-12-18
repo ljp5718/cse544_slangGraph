@@ -1,0 +1,2 @@
+file read /home/alice/notes.txt need
+file write /srv/stats/lines.txt need

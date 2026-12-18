@@ -1,0 +1,8 @@
+cleanup        5 stored lines parse; s-0001: 5/5 lines kept; s-9999: refused (dac:envelope:cleanup:0)
+count_lines    2 stored lines parse; s-0001: 2/2 lines kept; s-9999: refused (dac:envelope:count_lines:0)
+deploy         3 stored lines parse; s-0001: 3/3 lines kept; s-9999: refused (dac:envelope:deploy:0)
+export_report  3 stored lines parse; s-0001: 3/3 lines kept; s-9999: refused (dac:envelope:export_report:0)
+reader         3 stored lines parse; s-0001: 3/3 lines kept; s-9999: refused (dac:envelope:reader:0)
+reserve        4 stored lines parse; s-0001: 4/4 lines kept; s-9999: refused (dac:envelope:reserve:0)
+run_hook       7 stored lines parse; s-0001: 7/7 lines kept; s-9999: refused (dac:envelope:run_hook:0)
+summarize      2 stored lines parse; s-0001: 2/2 lines kept; s-9999: refused (dac:envelope:summarize:0)

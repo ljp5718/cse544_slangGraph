@@ -1,0 +1,3 @@
+file read /etc/deploy/allowed.json need
+proc exec /usr/local/bin/push need
+file write /var/log/deploy.log need

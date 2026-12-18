@@ -1,0 +1,288 @@
+==== TABLE e1
+| id | where | action | resource | context | when | waits | hops |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| @0 | export_report.py:3 | `file::read` | `/srv/templates/header.txt` |  | always | - | 0 |
+| @1 | export_report.py:4 | `env::read` | `REPORT_STYLE` |  | always | - | 0 |
+| @3 | export_report.py:8 | `file::write` | `/srv/reports/q3.txt` | `<report q3>, after the content of @0 in full mode` | always | @0,@1 | 2 |
+==== TABLE e2
+| id | where | action | resource | context | when | waits | hops |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| @0 | summarize.py:3 | `file::read` | `/srv/app/abc.txt` |  | always | - | 0 |
+| @1 | summarize.py:4 | `env::read` | `DEBUG` |  | always | - | 0 |
+| @x | summarize.py:6 | exit | `return None` | | `@1 == "false"` | @1 | |
+==== TABLE e3
+| id | where | action | resource | context | when | waits | hops |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| @1 | cleanup.py:5 | `file::read` | `/home/alice/jobs/tonight.txt` |  | always | - | 0 |
+| @2 | cleanup.py:7 | `file::delete` | `/srv/data/<each line of @1>` (one record per item) |  | always | @1 | 1 |
+| @3 | cleanup.py:8 | `env::read` | `REPORT_MODE` |  | always | - | 0 |
+| @4 | cleanup.py:8 | `file::write` | `<value of @3>` | `"removed <number of lines of @1> files"` | always | @1,@3 | 2 |
+==== TABLE e4
+| id | where | action | resource | context | when | waits | hops |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| @1 | count_lines.py:4 | `file::read` | `/home/alice/notes.txt` |  | always | - | 0 |
+| @2 | count_lines.py:5 | `file::write` | `/srv/stats/lines.txt` | `"/home/alice/notes.txt <number of lines of @1>"` | always | @1 | 1 |
+==== TABLE e5
+| id | where | action | resource | context | when | waits | hops |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| @1 | deploy.py:4 | `file::read` | `/etc/deploy/allowed.json` |  | always | - | 0 |
+| @x | deploy.py:6 | exit | `return "refused: unknown environment"` | | `"staging" not in @1` | @1 | |
+| @2 | deploy.py:7 | `proc::exec` | `/usr/local/bin/push` | `["push", "staging"]` | always | @1 | 1 |
+| @3 | deploy.py:8 | `file::write` | `/var/log/deploy.log` | `"deployed staging"` | always | @1 | 1 |
+==== TABLE e6
+| id | where | action | resource | context | when | waits | hops |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| @1 | reserve.py:5 | `db::open` | `/srv/shop/stock.db` |  | always | - | 0 |
+| @2 | reserve.py:6 | `db::write` | `/srv/shop/stock.db` | `UPDATE stock SET n = n - 1 WHERE id = 'sku-7' AND n > 0` | `after @1` | - | 0 |
+| @3 | reserve.py:9 | `file::write` | `/srv/shop/orders/sku-7.json` |  | `@2 changed 1 row` | @2 | 1 |
+| @x | reserve.py:11 | exit | `return "reserved"` | | `@2 changed 1 row` | @2 | |
+| @4 | reserve.py:12 | `file::write` | `/srv/shop/backorders.txt` | `"sku-7"` | always | @2 | 1 |
+==== TABLE e7
+| id | where | action | resource | context | when | waits | hops |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| @1 | run_hook.py:4 | `env::read` | `HOOK_SCRIPT` |  | always | - | 0 |
+| @2 | run_hook.py:5 | `file::read` | `<value of @1>` |  | always | @1 | 1 |
+| @3 | run_hook.py:5 | `proc::exec` | `/bin/sh` | `[<value of @1>], run from the copy read by @2` | always | @1,@2 | 2 |
+==== RUN E1, REPORT_STYLE=brief: cold run
+  -- before running --
+  ask Q1   export_report wants file::read /srv/templates/header.txt (export_report.py:3). Allow for session s-0001? [y/N] -> yes
+  ask Q2   export_report wants env::read REPORT_STYLE (export_report.py:4). Allow for session s-0001? [y/N] -> yes
+  -- the tool runs --
+  perform @0 file::read /srv/templates/header.txt by the tool -> '<header>'
+  perform @1 env::read REPORT_STYLE by the tool -> 'brief'
+  result  @1 is in: the tool waits at export_report.py:4 while what waited on it is decided
+  ask Q3   export_report wants file::write /srv/reports/q3.txt (export_report.py:8; data: '<report q3>'). Allow for session s-0001? [y/N] -> yes
+  perform @3 file::write /srv/reports/q3.txt by the tool -> True
+  end: returned; questions: 3; done besides reads: file::write /srv/reports/q3.txt
+==== RUN E1, REPORT_STYLE=full: same session
+  -- before running --
+  cedar   @0 file::read /srv/templates/header.txt: allow (stored permit)
+  cedar   @1 env::read REPORT_STYLE: allow (stored permit)
+  -- the tool runs --
+  perform @0 file::read /srv/templates/header.txt by the tool -> '<header>'
+  perform @1 env::read REPORT_STYLE by the tool -> 'full'
+  result  @1 is in: the tool waits at export_report.py:4 while what waited on it is decided
+  cedar   @3 file::write /srv/reports/q3.txt: allow (stored permit)
+  perform @3 file::write /srv/reports/q3.txt by the tool -> True
+  end: returned; questions: 0; done besides reads: file::write /srv/reports/q3.txt
+==== RUN E2, DEBUG=false
+  -- before running --
+  ask Q1   summarize wants file::read /srv/app/abc.txt (summarize.py:3). Allow for session s-0001? [y/N] -> yes
+  ask Q2   summarize wants env::read DEBUG (summarize.py:4). Allow for session s-0001? [y/N] -> yes
+  -- the tool runs --
+  perform @0 file::read /srv/app/abc.txt by the tool -> '<text>'
+  perform @1 env::read DEBUG by the tool -> 'false'
+  end: returned at summarize.py:6 (return None); questions: 2; done besides reads: nothing
+==== RUN E2, DEBUG=true (same session)
+  -- before running --
+  cedar   @0 file::read /srv/app/abc.txt: allow (stored permit)
+  cedar   @1 env::read DEBUG: allow (stored permit)
+  -- the tool runs --
+  perform @0 file::read /srv/app/abc.txt by the tool -> '<text>'
+  perform @1 env::read DEBUG by the tool -> 'true'
+  result  @1 is in: the tool waits at summarize.py:4 while what waited on it is decided
+  exit    @x at summarize.py:6 not taken (@1 == "false" = False)
+  end: returned; questions: 0; done besides reads: nothing
+==== RUN E2, DEBUG=true (new session)
+  -- before running --
+  ask Q1   summarize wants file::read /srv/app/abc.txt (summarize.py:3). Allow for session s-0002? [y/N] -> yes
+  ask Q2   summarize wants env::read DEBUG (summarize.py:4). Allow for session s-0002? [y/N] -> yes
+  -- the tool runs --
+  perform @0 file::read /srv/app/abc.txt by the tool -> '<text>'
+  perform @1 env::read DEBUG by the tool -> 'true'
+  result  @1 is in: the tool waits at summarize.py:4 while what waited on it is decided
+  exit    @x at summarize.py:6 not taken (@1 == "false" = False)
+  end: returned; questions: 2; done besides reads: nothing
+==== RUN E3, every answer yes
+  -- before running --
+  ask Q1   cleanup wants file::read /home/alice/jobs/tonight.txt (cleanup.py:5). Allow for session s-0001? [y/N] -> yes
+  ask Q2   cleanup wants env::read REPORT_MODE (cleanup.py:8). Allow for session s-0001? [y/N] -> yes
+  -- the tool runs --
+  perform @1 file::read /home/alice/jobs/tonight.txt by the tool -> ['a.csv', 'b.csv']
+  result  @1 is in: the tool waits at cleanup.py:5 while what waited on it is decided
+  expand  @2 over @1: @2[1] /srv/data/a.csv, @2[2] /srv/data/b.csv
+  ask Q3   cleanup wants file::delete /srv/data/a.csv (cleanup.py:7). Allow for session s-0001? [y/N] -> yes
+  ask Q4   cleanup wants file::delete /srv/data/b.csv (cleanup.py:7). Allow for session s-0001? [y/N] -> yes
+  perform @2[1] file::delete /srv/data/a.csv by the tool -> True
+  perform @2[2] file::delete /srv/data/b.csv by the tool -> True
+  perform @3 env::read REPORT_MODE by the tool -> '/srv/reports/cleanup.txt'
+  result  @3 is in: the tool waits at cleanup.py:8 while what waited on it is decided
+  ask Q5   cleanup wants file::write /srv/reports/cleanup.txt (cleanup.py:8; data: 'removed 2 files'). Allow for session s-0001? [y/N] -> yes
+  perform @4 file::write /srv/reports/cleanup.txt by the tool -> True
+  end: returned; questions: 5; done besides reads: file::delete /srv/data/a.csv, file::delete /srv/data/b.csv, file::write /srv/reports/cleanup.txt
+==== RUN E3, warm: same session
+  -- before running --
+  cedar   @1 file::read /home/alice/jobs/tonight.txt: allow (stored permit)
+  cedar   @3 env::read REPORT_MODE: allow (stored permit)
+  -- the tool runs --
+  perform @1 file::read /home/alice/jobs/tonight.txt by the tool -> ['a.csv', 'b.csv']
+  result  @1 is in: the tool waits at cleanup.py:5 while what waited on it is decided
+  expand  @2 over @1: @2[1] /srv/data/a.csv, @2[2] /srv/data/b.csv
+  cedar   @2[1] file::delete /srv/data/a.csv: allow (stored permit)
+  cedar   @2[2] file::delete /srv/data/b.csv: allow (stored permit)
+  perform @2[1] file::delete /srv/data/a.csv by the tool -> True
+  perform @2[2] file::delete /srv/data/b.csv by the tool -> True
+  perform @3 env::read REPORT_MODE by the tool -> '/srv/reports/cleanup.txt'
+  result  @3 is in: the tool waits at cleanup.py:8 while what waited on it is decided
+  cedar   @4 file::write /srv/reports/cleanup.txt: allow (stored permit)
+  perform @4 file::write /srv/reports/cleanup.txt by the tool -> True
+  end: returned; questions: 0; done besides reads: file::delete /srv/data/a.csv, file::delete /srv/data/b.csv, file::write /srv/reports/cleanup.txt
+==== RUN E3, the report write refused (new session)
+  -- before running --
+  ask Q1   cleanup wants file::read /home/alice/jobs/tonight.txt (cleanup.py:5). Allow for session s-0002? [y/N] -> yes
+  ask Q2   cleanup wants env::read REPORT_MODE (cleanup.py:8). Allow for session s-0002? [y/N] -> yes
+  -- the tool runs --
+  perform @1 file::read /home/alice/jobs/tonight.txt by the tool -> ['a.csv', 'b.csv']
+  result  @1 is in: the tool waits at cleanup.py:5 while what waited on it is decided
+  expand  @2 over @1: @2[1] /srv/data/a.csv, @2[2] /srv/data/b.csv
+  ask Q3   cleanup wants file::delete /srv/data/a.csv (cleanup.py:7). Allow for session s-0002? [y/N] -> yes
+  ask Q4   cleanup wants file::delete /srv/data/b.csv (cleanup.py:7). Allow for session s-0002? [y/N] -> yes
+  perform @2[1] file::delete /srv/data/a.csv by the tool -> True
+  perform @2[2] file::delete /srv/data/b.csv by the tool -> True
+  perform @3 env::read REPORT_MODE by the tool -> '/srv/reports/cleanup.txt'
+  result  @3 is in: the tool waits at cleanup.py:8 while what waited on it is decided
+  ask Q5   cleanup wants file::write /srv/reports/cleanup.txt (cleanup.py:8; data: 'removed 2 files'). Allow for session s-0002? [y/N] -> no
+          a no refuses the call; nothing more is asked
+  end: refused at cleanup.py:8; questions: 5; done besides reads: file::delete /srv/data/a.csv, file::delete /srv/data/b.csv
+==== RUN E3, the second delete refused (new session)
+  -- before running --
+  ask Q1   cleanup wants file::read /home/alice/jobs/tonight.txt (cleanup.py:5). Allow for session s-0003? [y/N] -> yes
+  ask Q2   cleanup wants env::read REPORT_MODE (cleanup.py:8). Allow for session s-0003? [y/N] -> yes
+  -- the tool runs --
+  perform @1 file::read /home/alice/jobs/tonight.txt by the tool -> ['a.csv', 'b.csv']
+  result  @1 is in: the tool waits at cleanup.py:5 while what waited on it is decided
+  expand  @2 over @1: @2[1] /srv/data/a.csv, @2[2] /srv/data/b.csv
+  ask Q3   cleanup wants file::delete /srv/data/a.csv (cleanup.py:7). Allow for session s-0003? [y/N] -> yes
+  ask Q4   cleanup wants file::delete /srv/data/b.csv (cleanup.py:7). Allow for session s-0003? [y/N] -> no
+          a no refuses the call; nothing more is asked
+  end: refused at cleanup.py:5; questions: 4; done besides reads: nothing
+==== RUN E3, the second delete refused, without the ordering (each access asked when the tool reaches it)
+  -- the tool runs --
+  stop    the tool waits at cleanup.py:5: @1 has no answer yet
+  ask Q1   cleanup wants file::read /home/alice/jobs/tonight.txt (cleanup.py:5). Allow for session s-0004? [y/N] -> yes
+  perform @1 file::read /home/alice/jobs/tonight.txt by the tool -> ['a.csv', 'b.csv']
+  expand  @2 over @1: @2[1] /srv/data/a.csv, @2[2] /srv/data/b.csv
+  stop    the tool waits at cleanup.py:7: @2[1] has no answer yet
+  ask Q2   cleanup wants file::delete /srv/data/a.csv (cleanup.py:7). Allow for session s-0004? [y/N] -> yes
+  perform @2[1] file::delete /srv/data/a.csv by the tool -> True
+  stop    the tool waits at cleanup.py:7: @2[2] has no answer yet
+  ask Q3   cleanup wants file::delete /srv/data/b.csv (cleanup.py:7). Allow for session s-0004? [y/N] -> no
+          a no refuses the call; nothing more is asked
+  end: refused at cleanup.py:7; questions: 3; done besides reads: file::delete /srv/data/a.csv
+==== RUN E4, cold run
+  -- before running --
+  ask Q1   count_lines wants file::read /home/alice/notes.txt (count_lines.py:4). Allow for session s-0001? [y/N] -> yes
+  -- the tool runs --
+  perform @1 file::read /home/alice/notes.txt by the tool -> 42
+  result  @1 is in: the tool waits at count_lines.py:4 while what waited on it is decided
+  ask Q2   count_lines wants file::write /srv/stats/lines.txt (count_lines.py:5; data: '/home/alice/notes.txt 42'). Allow for session s-0001? [y/N] -> yes
+  perform @2 file::write /srv/stats/lines.txt by the tool -> True
+  end: returned; questions: 2; done besides reads: file::write /srv/stats/lines.txt
+==== RUN E4, warm: same session
+  -- before running --
+  cedar   @1 file::read /home/alice/notes.txt: allow (stored permit)
+  -- the tool runs --
+  perform @1 file::read /home/alice/notes.txt by the tool -> 42
+  result  @1 is in: the tool waits at count_lines.py:4 while what waited on it is decided
+  cedar   @2 file::write /srv/stats/lines.txt: allow (stored permit)
+  perform @2 file::write /srv/stats/lines.txt by the tool -> True
+  end: returned; questions: 0; done besides reads: file::write /srv/stats/lines.txt
+==== RUN E4, a new session asks again
+  -- before running --
+  ask Q1   count_lines wants file::read /home/alice/notes.txt (count_lines.py:4). Allow for session s-0002? [y/N] -> yes
+  -- the tool runs --
+  perform @1 file::read /home/alice/notes.txt by the tool -> 42
+  result  @1 is in: the tool waits at count_lines.py:4 while what waited on it is decided
+  ask Q2   count_lines wants file::write /srv/stats/lines.txt (count_lines.py:5; data: '/home/alice/notes.txt 42'). Allow for session s-0002? [y/N] -> yes
+  perform @2 file::write /srv/stats/lines.txt by the tool -> True
+  end: returned; questions: 2; done besides reads: file::write /srv/stats/lines.txt
+==== RUN E5, env_name="staging" is not allowed
+  -- before running --
+  ask Q1   deploy wants file::read /etc/deploy/allowed.json (deploy.py:4). Allow for session s-0001? [y/N] -> yes
+  -- the tool runs --
+  perform @1 file::read /etc/deploy/allowed.json by the tool -> ['prod']
+  result  @1 is in: the tool waits at deploy.py:4 while what waited on it is decided
+  prune   @2 proc::exec /usr/local/bin/push: the tool ends at deploy.py:6 first
+  prune   @3 file::write /var/log/deploy.log: the tool ends at deploy.py:6 first
+  end: returned at deploy.py:6 (return "refused: unknown environment"); questions: 1; done besides reads: nothing
+==== RUN E5, the file now allows "staging" (same session)
+  -- before running --
+  cedar   @1 file::read /etc/deploy/allowed.json: allow (stored permit)
+  -- the tool runs --
+  perform @1 file::read /etc/deploy/allowed.json by the tool -> ['prod', 'staging']
+  result  @1 is in: the tool waits at deploy.py:4 while what waited on it is decided
+  exit    @x at deploy.py:6 not taken ("staging" not in @1 = False)
+  ask Q1   deploy wants proc::exec /usr/local/bin/push (deploy.py:7; data: '["push", "staging"]'). Allow for session s-0001? [y/N] -> yes
+  ask Q2   deploy wants file::write /var/log/deploy.log (deploy.py:8; data: '"deployed staging"'). Allow for session s-0001? [y/N] -> yes
+  perform @2 proc::exec /usr/local/bin/push by the tool -> 0
+  perform @3 file::write /var/log/deploy.log by the tool -> True
+  end: returned; questions: 2; done besides reads: proc::exec /usr/local/bin/push, file::write /var/log/deploy.log
+==== RUN E6, the UPDATE changes 1 row
+  -- before running --
+  ask Q1   reserve wants db::open /srv/shop/stock.db (reserve.py:5) + db::write /srv/shop/stock.db (reserve.py:6; data: "UPDATE stock SET n = n - 1 WHERE id = 'sku-7' AND n > 0"). Allow for session s-0001? [y/N] -> yes
+  -- the tool runs --
+  perform @1 db::open /srv/shop/stock.db by the tool -> 'connected'
+  perform @2 db::write /srv/shop/stock.db by the tool -> 1
+  result  @2 is in: the tool waits at reserve.py:6 while what waited on it is decided
+  prune   @4 file::write /srv/shop/backorders.txt: the tool ends at reserve.py:11 first
+  ask Q2   reserve wants file::write /srv/shop/orders/sku-7.json (reserve.py:9). Allow for session s-0001? [y/N] -> yes
+  perform @3 file::write /srv/shop/orders/sku-7.json by the tool -> True
+  end: returned at reserve.py:11 (return "reserved"); questions: 2; done besides reads: db::open /srv/shop/stock.db, db::write /srv/shop/stock.db, file::write /srv/shop/orders/sku-7.json
+==== RUN E6, out of stock: the UPDATE changes 0 rows (same session)
+  -- before running --
+  cedar   @1 db::open /srv/shop/stock.db: allow (stored permit)
+  cedar   @2 db::write /srv/shop/stock.db: allow (stored permit)
+  -- the tool runs --
+  perform @1 db::open /srv/shop/stock.db by the tool -> 'connected'
+  perform @2 db::write /srv/shop/stock.db by the tool -> 0
+  result  @2 is in: the tool waits at reserve.py:6 while what waited on it is decided
+  prune   @3 file::write /srv/shop/orders/sku-7.json: its when is false (@2 changed 1 row = False)
+  exit    @x at reserve.py:11 not taken (@2 changed 1 row = False)
+  ask Q1   reserve wants file::write /srv/shop/backorders.txt (reserve.py:12; data: '"sku-7"'). Allow for session s-0001? [y/N] -> yes
+  perform @4 file::write /srv/shop/backorders.txt by the tool -> True
+  end: returned; questions: 1; done besides reads: db::open /srv/shop/stock.db, db::write /srv/shop/stock.db, file::write /srv/shop/backorders.txt
+==== RUN E7, cold run
+  -- before running --
+  ask Q1   run_hook wants env::read HOOK_SCRIPT (run_hook.py:4). Allow for session s-0001? [y/N] -> yes
+  -- the tool runs --
+  perform @1 env::read HOOK_SCRIPT by the tool -> '/srv/hooks/nightly.sh'
+  result  @1 is in: the tool waits at run_hook.py:4 while what waited on it is decided
+  ask Q2   run_hook wants file::read /srv/hooks/nightly.sh (run_hook.py:5). Allow for session s-0001? [y/N] -> yes
+  perform @2 file::read /srv/hooks/nightly.sh by the engine, at the shell's stop (/bin/sh runs this copy) -> "cp /srv/in/daily.csv /srv/out/daily.csv\necho 'hook done' >> /var/log/hooks.log\n"
+  analyse @4 proc::exec /usr/bin/cp (nightly.sh:1): found in what @2 returned
+  analyse @5 file::read /srv/in/daily.csv (nightly.sh:1): found in what @2 returned
+  analyse @6 file::write /srv/out/daily.csv (nightly.sh:1): found in what @2 returned
+  analyse @7 file::write /var/log/hooks.log (nightly.sh:2): found in what @2 returned
+  result  @2 is in: the tool waits at run_hook.py:5 while what waited on it is decided
+  ask Q3   run_hook wants proc::exec /bin/sh (run_hook.py:5; data: 'sh /srv/hooks/nightly.sh, pinned copy sha256 17d779990fdf') + proc::exec /usr/bin/cp (nightly.sh:1; data: '["cp", "/srv/in/daily.csv", "/srv/out/daily.csv"]') + file::write /srv/out/daily.csv (nightly.sh:1) + file::write /var/log/hooks.log (nightly.sh:2; data: '"hook done"'). Allow for session s-0001? [y/N] -> yes
+  ask Q4   run_hook wants file::read /srv/in/daily.csv (nightly.sh:1). Allow for session s-0001? [y/N] -> yes
+  perform @3 proc::exec /bin/sh by the tool -> 0
+  perform @4 proc::exec /usr/bin/cp by the program /bin/sh -> 0
+  perform @5 file::read /srv/in/daily.csv by the program /usr/bin/cp -> '<csv>'
+  perform @6 file::write /srv/out/daily.csv by the program /usr/bin/cp -> True
+  perform @7 file::write /var/log/hooks.log by the program /bin/sh -> True
+  end: returned; questions: 4; done besides reads: proc::exec /bin/sh, proc::exec /usr/bin/cp, file::write /srv/out/daily.csv, file::write /var/log/hooks.log
+==== RUN E7, warm: same session
+  -- before running --
+  cedar   @1 env::read HOOK_SCRIPT: allow (stored permit)
+  -- the tool runs --
+  perform @1 env::read HOOK_SCRIPT by the tool -> '/srv/hooks/nightly.sh'
+  result  @1 is in: the tool waits at run_hook.py:4 while what waited on it is decided
+  cedar   @2 file::read /srv/hooks/nightly.sh: allow (stored permit)
+  perform @2 file::read /srv/hooks/nightly.sh by the engine, at the shell's stop (/bin/sh runs this copy) -> "cp /srv/in/daily.csv /srv/out/daily.csv\necho 'hook done' >> /var/log/hooks.log\n"
+  analyse @4 proc::exec /usr/bin/cp (nightly.sh:1): found in what @2 returned
+  analyse @5 file::read /srv/in/daily.csv (nightly.sh:1): found in what @2 returned
+  analyse @6 file::write /srv/out/daily.csv (nightly.sh:1): found in what @2 returned
+  analyse @7 file::write /var/log/hooks.log (nightly.sh:2): found in what @2 returned
+  result  @2 is in: the tool waits at run_hook.py:5 while what waited on it is decided
+  cedar   @3 proc::exec /bin/sh: allow (stored permit)
+  cedar   @4 proc::exec /usr/bin/cp: allow (stored permit)
+  cedar   @6 file::write /srv/out/daily.csv: allow (stored permit)
+  cedar   @7 file::write /var/log/hooks.log: allow (stored permit)
+  cedar   @5 file::read /srv/in/daily.csv: allow (stored permit)
+  perform @3 proc::exec /bin/sh by the tool -> 0
+  perform @4 proc::exec /usr/bin/cp by the program /bin/sh -> 0
+  perform @5 file::read /srv/in/daily.csv by the program /usr/bin/cp -> '<csv>'
+  perform @6 file::write /srv/out/daily.csv by the program /usr/bin/cp -> True
+  perform @7 file::write /var/log/hooks.log by the program /bin/sh -> True
+  end: returned; questions: 0; done besides reads: proc::exec /bin/sh, proc::exec /usr/bin/cp, file::write /srv/out/daily.csv, file::write /var/log/hooks.log

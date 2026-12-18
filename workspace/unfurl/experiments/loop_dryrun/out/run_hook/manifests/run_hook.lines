@@ -1,0 +1,7 @@
+env read HOOK_SCRIPT need
+file read /srv/hooks/nightly.sh need
+proc exec /bin/sh need
+proc exec /usr/bin/cp need
+file write /srv/out/daily.csv need
+file write /var/log/hooks.log need
+file read /srv/in/daily.csv need

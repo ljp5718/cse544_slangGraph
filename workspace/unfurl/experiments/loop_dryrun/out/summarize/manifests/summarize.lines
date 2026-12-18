@@ -1,0 +1,2 @@
+file read /srv/app/abc.txt need
+env read DEBUG need

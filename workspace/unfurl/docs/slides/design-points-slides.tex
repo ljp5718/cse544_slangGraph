@@ -1,0 +1,708 @@
+% Slides: "Ask Early, Run in Order": permission questions out of order, execution in program order.
+% Compile with pdfLaTeX (Overleaf: Menu > Compiler > pdfLaTeX). The title and closing slides draw on the
+% whole page, so they need a second run, which Overleaf does by itself.
+% Packages: beamer, fira (FiraSans, FiraMono), tikz, fontawesome5, adjustbox, array. All are on Overleaf.
+% Every figure is drawn in TikZ; there are no image files. The program on the slides, its records and the
+% three runs are real output of the engine (examples in docs/design-points.md).
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[T1]{fontenc}
+\usepackage[sfdefault]{FiraSans}
+\usepackage{FiraMono}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, calc, shadows, decorations.pathreplacing}
+\usepackage{fontawesome5}
+\usepackage{adjustbox}
+\usepackage{array}
+
+% ------------------------------------------------------------------ palette (one meaning per colour)
+\definecolor{ink}{HTML}{0F172A}      % titles
+\definecolor{bodyc}{HTML}{1E293B}    % text
+\definecolor{muted}{HTML}{64748B}    % secondary text
+\definecolor{hair}{HTML}{E2E8F0}     % thin borders
+\definecolor{soft}{HTML}{F8FAFC}     % light fills
+\definecolor{night}{HTML}{0B1120}    % title and closing slides
+\definecolor{accent}{HTML}{4F46E5}   % deciding, asking, known before running
+\definecolor{execc}{HTML}{0D9488}    % running the tool
+\definecolor{amber}{HTML}{D97706}    % waiting for a result
+\definecolor{alertc}{HTML}{DC2626}   % refusal, harm, untrusted
+\definecolor{okgreen}{HTML}{16A34A}  % a good outcome
+
+% ------------------------------------------------------------------ theme
+\usetheme{default}
+\setbeamersize{text margin left=0.8cm, text margin right=0.8cm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=bodyc, bg=white}
+\setbeamercolor{structure}{fg=accent}
+\setbeamercolor{alerted text}{fg=alertc}
+\setbeamerfont{frametitle}{size=\Large, series=\bfseries}
+
+% frame title: a small section label, the title, a short accent rule
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.36cm}%
+  {\scriptsize\bfseries\color{accent}\insertsectionhead\par}%
+  \vspace*{0.03cm}%
+  {\usebeamerfont{frametitle}\color{ink}\insertframetitle\par}%
+  \vspace*{0.09cm}%
+  {\noindent\color{accent}\rule{1cm}{2pt}\par}%
+}
+
+% footer: short title on the left, page number on the right
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \hbox to \paperwidth{%
+    \hspace*{0.8cm}{\fontsize{7}{8}\selectfont\color{muted}\insertshorttitle}%
+    \hfill
+    {\fontsize{7}{8}\selectfont\color{muted}\insertframenumber\,/\,\inserttotalframenumber}%
+    \hspace*{0.8cm}}%
+  \vspace*{0.32cm}}
+
+% title page: dark, with the idea drawn on the right (questions out of order, execution in order)
+\setbeamertemplate{title page}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[night] (current page.south west) rectangle (current page.north east);
+    \fill[accent] ([xshift=1cm, yshift=-1.45cm]current page.north west) rectangle ++(1.1cm,-0.08cm);
+    \node[anchor=north west, text width=8.6cm, align=left, text=white,
+          font=\fontsize{26}{30}\selectfont\bfseries]
+      at ([xshift=1cm, yshift=-1.75cm]current page.north west) {\inserttitle};
+    \node[anchor=north west, text width=8.2cm, align=left, text=white!72!night, font=\large]
+      at ([xshift=1cm, yshift=-4.0cm]current page.north west) {\insertsubtitle};
+    \node[anchor=south west, align=left, text=white, font=\small]
+      at ([xshift=1cm, yshift=0.85cm]current page.south west)
+      {\insertauthor\\[2pt]{\footnotesize\color{white!60!night}\insertinstitute\enspace\textbullet\enspace\insertdate}};
+    \coordinate (m) at ([xshift=9.6cm, yshift=3.5cm]current page.south west);
+    \foreach \k/\n in {1/1, 2/3, 3/5, 4/2, 5/4}
+      \draw[white!30!night, line width=0.8pt] ($(m)+(\k,2.2)$) -- ($(m)+(\n,0)$);
+    \foreach \k/\n in {1/1, 2/3, 3/5, 4/2, 5/4}
+      \node[circle, fill=accent, text=white, minimum size=6.2mm, inner sep=0pt, font=\scriptsize\bfseries]
+        at ($(m)+(\k,2.2)$) {A\n};
+    \foreach \k in {1,...,5}
+      \node[circle, fill=execc, text=white, minimum size=6.2mm, inner sep=0pt, font=\scriptsize\bfseries]
+        at ($(m)+(\k,0)$) {A\k};
+    \node[anchor=south, text=white!70!night, font=\scriptsize] at ($(m)+(3,2.62)$)
+      {questions: each as soon as it can be asked};
+    \node[anchor=north, text=white!70!night, font=\scriptsize] at ($(m)+(3,-0.42)$)
+      {execution: program order};
+  \end{tikzpicture}}
+
+% slides: no hyphenation, one space after punctuation
+\frenchspacing
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+
+% ------------------------------------------------------------------ figure styles
+\tikzset{
+  >={Latex[length=2.1mm, width=1.7mm]},
+  fig/.style={line width=0.6pt, font=\footnotesize, text=bodyc},
+  card/.style={draw=hair, fill=white, rounded corners=3pt, inner sep=5pt, align=left,
+               drop shadow={opacity=0.10, shadow xshift=0.4pt, shadow yshift=-0.6pt}},
+  tint/.style={draw=#1!45, fill=#1!6, rounded corners=3pt, inner sep=5pt, align=left},
+  trusted/.style={card, draw=ink!55},
+  flow/.style={->, line width=0.8pt, draw=muted},
+  lbl/.style={font=\scriptsize, text=muted},
+  cl/.style={anchor=base west, inner sep=0pt, font=\codefont, text=bodyc},
+  lnum/.style={anchor=base east, inner sep=0pt, font=\fontsize{6.5}{8}\selectfont\ttfamily, text=muted},
+  chip/.style={fill=#1, text=white, rounded corners=1.5pt, inner xsep=2.4pt, inner ysep=1.5pt,
+               font=\fontsize{6.5}{7.5}\selectfont\bfseries},
+  atag/.style={chip=accent, anchor=base},
+  qn/.style={circle, fill=#1, text=white, inner sep=0pt, minimum size=4.6mm,
+             font=\fontsize{6.5}{7.5}\selectfont\bfseries},
+  pill/.style={fill=#1!12, text=#1, rounded corners=6pt, inner xsep=6pt, inner ysep=2.5pt,
+               font=\scriptsize\bfseries},
+}
+
+% ------------------------------------------------------------------ text helpers
+\newcommand{\cmark}{\textcolor{okgreen}{\faCheck}}
+\newcommand{\xmark}{\textcolor{alertc}{\faTimes}}
+\newcommand{\chipc}[2]{{\setlength{\fboxsep}{1.3pt}\colorbox{#1}{\textcolor{white}{\fontsize{6.5}{7.5}\selectfont\bfseries #2}}}}
+\newcommand{\Ac}[1]{\chipc{accent}{A#1}}
+\newcommand{\rchip}[1]{{\setlength{\fboxsep}{2pt}\setlength{\fboxrule}{0.5pt}\fcolorbox{hair}{white}{\scriptsize #1}}}
+
+% ------------------------------------------------------------------ the program, pinned on the left of the slides
+% code font, indentation by characters, keywords, access calls, and the two dependency highlights:
+% blue = computed from the arguments (known before the tool runs), amber = computed from A1's result
+\newcommand{\codefont}{\ttfamily\fontsize{8}{9.6}\selectfont}
+\newcommand{\ind}[1]{\hspace*{#1\fontcharwd\font`x}}
+\newcommand{\kw}[1]{\textbf{\textcolor{muted}{#1}}}
+\newcommand{\acc}[1]{\textbf{\textcolor{ink}{#1}}}
+\newcommand{\hb}[1]{{\setlength{\fboxsep}{0.6pt}\colorbox{accent!15}{\strut #1}}}
+\newcommand{\ha}[1]{{\setlength{\fboxsep}{0.6pt}\colorbox{amber!25}{\strut #1}}}
+
+% line n sits at y = -0.34 (n-1) cm; the panel spans about x = -1.2 .. 6.6 cm and y = 0.45 .. -5.4 cm
+\newcommand{\codepanel}{%
+  \node[cl] (L1)  at (0,0.00)  {\kw{def} close\_ticket(\hb{tid}):};
+  \node[cl] (L2)  at (0,-0.34) {\ind{4}\hb{src}~~= f"/srv/open/\{\hb{tid}\}.json"};
+  \node[cl] (L3)  at (0,-0.68) {\ind{4}\hb{dst}~~= f"/srv/closed/\{\hb{tid}\}.json"};
+  \node[cl] (L4)  at (0,-1.02) {\ind{4}\hb{mail} = f"/var/mail/\{\hb{tid}\}.eml"};
+  \node[cl] (L5)  at (0,-1.36) {\ind{4}\kw{with} \acc{open}(\hb{src}) \kw{as} f:};
+  \node[cl] (L6)  at (0,-1.70) {\ind{8}\ha{ticket} = json.load(f)};
+  \node[cl] (L7)  at (0,-2.04) {\ind{4}\ha{ticket}["status"] = "closed"};
+  \node[cl] (L8)  at (0,-2.38) {\ind{4}\kw{with} \acc{open}(\hb{dst}, "w") \kw{as} f:};
+  \node[cl] (L9)  at (0,-2.72) {\ind{8}json.dump(\ha{ticket}, f)};
+  \node[cl] (L10) at (0,-3.06) {\ind{4}\acc{os.remove}(\hb{src})};
+  \node[cl] (L11) at (0,-3.40) {\ind{4}\kw{if not} \ha{ticket}["opt\_out"]:};
+  \node[cl] (L12) at (0,-3.74) {\ind{8}\kw{with} \acc{open}(\hb{mail}, "w") \kw{as} f:};
+  \node[cl] (L13) at (0,-4.08) {\ind{12}f.write(\ha{ticket}["email"])};
+  \node[cl] (L14) at (0,-4.42) {\ind{4}\kw{with} \acc{open}("/log/audit", "a") \kw{as} f:};
+  \node[cl] (L15) at (0,-4.76) {\ind{8}f.write(f"\{\hb{tid}\} closed\textbackslash{}n")};
+  \node[cl] (L16) at (0,-5.10) {\ind{4}\kw{return} "closed"};
+  \foreach \n/\y in {1/0.00, 2/-0.34, 3/-0.68, 4/-1.02, 5/-1.36, 6/-1.70, 7/-2.04, 8/-2.38,
+                     9/-2.72, 10/-3.06, 11/-3.40, 12/-3.74, 13/-4.08, 14/-4.42, 15/-4.76, 16/-5.10}
+    \node[lnum] at (-0.12,\y) {\n};
+  \node[atag] (T1) at (-0.78,-1.36) {A1};
+  \node[atag] (T2) at (-0.78,-2.38) {A2};
+  \node[atag] (T3) at (-0.78,-3.06) {A3};
+  \node[atag] (T4) at (-0.78,-3.74) {A4};
+  \node[atag] (T5) at (-0.78,-4.42) {A5};
+  \begin{scope}[on background layer]
+    \node[draw=hair, fill=soft, rounded corners=4pt, inner xsep=6pt, inner ysep=6pt,
+          fit=(L1)(L2)(L3)(L4)(L8)(L12)(L13)(L14)(L16)(T1)] (codebg) {};
+  \end{scope}
+}
+% shade lines #1..#2 of the panel with colour #3
+\newcommand{\shadelines}[3]{%
+  \begin{scope}[on background layer]
+    \fill[#3] (-1.06,{-0.34*(#1-1)+0.245}) rectangle (6.62,{-0.34*(#2-1)-0.115});
+  \end{scope}}
+% a red line where the tool stops, just above line #1
+\newcommand{\stopline}[1]{%
+  \draw[alertc, line width=1.1pt] (-1.06,{-0.34*(#1-1)+0.245}) -- (6.62,{-0.34*(#1-1)+0.245});
+  \node[chip=alertc, anchor=south east] at (6.62,{-0.34*(#1-1)+0.245}) {stop};}
+
+% ------------------------------------------------------------------ title
+\title[Ask Early, Run in Order]{Ask Early,\texorpdfstring{\\}{} Run in Order}
+\subtitle{Permission questions out of order, execution in program order, for agent tool calls}
+\author{Your Name}
+\institute{CSE 544, Policy Inference Engine for slangGraph}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}[plain, noframenumbering]
+  \titlepage
+\end{frame}
+
+% ================================================================== setting
+\section{Setting}
+
+\begin{frame}{Threat model: the tool may reach too far}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.1cm}
+\begin{tikzpicture}[fig]
+  % our engine: the decision plane (with the analysis) and the execution plane
+  \draw[accent!60, line width=0.9pt, fill=accent!4, rounded corners=4pt] (3.08,-0.95) rectangle (6.72,-3.88);
+  \node[font=\scriptsize\bfseries, text=accent] at (4.9,-1.17) {Our engine};
+  \node[card, align=center, text width=30mm] (dec) at (4.9,-1.95)
+    {\textbf{\textcolor{accent}{Decision plane}}\\ analysis, questions};
+  \node[card, align=center, text width=30mm] (exe) at (4.9,-3.15)
+    {\textbf{\textcolor{execc}{Execution plane}}\\ runs the tool};
+  % the parties
+  \node[trusted, align=center] (user) at (3.3,0.1) {\textbf{User}};
+  \node[trusted, align=center] (pol)  at (6.5,0.1) {\textbf{Cedar policy}};
+  \node[trusted, align=center, text width=19mm] (agent) at (0.955,-2.415)
+    {\textbf{Agent (LLM)}\\ trusted to make the right calls};
+  \node[card, align=center, text width=17mm] (res) at (8.945,-2.415)
+    {\textbf{Resources}\\ files, network, programs, data};
+  \node[tint=alertc, draw=alertc, align=center] (tool) at (4.9,-5.0)
+    {\textbf{Tool code} (\textcolor{alertc}{untrusted}): may reach further than the task needs};
+  % arrows: each at least 7 mm long, each label in a clear gap
+  \draw[flow] (user.south) -- node[left, lbl]{answers} (3.3,-0.95);
+  \draw[flow] (pol.south) -- node[right, lbl]{permits, forbids} (6.5,-0.95);
+  \draw[flow] (agent.east) -- node[above, lbl]{calls} (3.08,-2.415);
+  \draw[flow, draw=execc] (6.72,-3.15) -- node[above, lbl]{performs} (res.west |- exe.east);
+  \draw[flow, draw=alertc] (4.9,-3.88) -- node[right, lbl]{runs} (tool.north);
+  % legend
+  \node[anchor=north west, align=left, lbl] at (-0.17,-3.65) {%
+    \textcolor{alertc}{\rule{6pt}{6pt}}\enspace untrusted\\[1pt]
+    \textcolor{ink}{\rule{6pt}{6pt}}\enspace trusted};
+  % scope
+  \node[anchor=north west, text width=39mm, align=left] at (10.35,0.43) {%
+    {\small\bfseries\color{okgreen} In scope}\\[3pt]
+    \begin{tabular}{@{}p{3mm}@{}>{\raggedright\arraybackslash}p{36mm}@{}}
+      \textbullet & Python 3.12 tools\\
+      \textbullet & source code available\\
+      \textbullet & over-reaching tool code\\
+    \end{tabular}\\[9pt]
+    {\small\bfseries\color{alertc} Out of scope}\\[3pt]
+    \begin{tabular}{@{}p{3mm}@{}>{\raggedright\arraybackslash}p{36mm}@{}}
+      \textbullet & a misbehaving agent\\
+      \textbullet & obfuscated tool code\\
+      \textbullet & command injection\\
+      \textbullet & sequences of tool calls\\
+      \textbullet & a harmful ``yes''\\
+    \end{tabular}};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+% ================================================================== problem
+\section{Problem}
+
+\begin{frame}{Example: \texttt{close\_ticket("T-42")} makes five accesses}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.1cm}
+\begin{tikzpicture}[fig]
+  \codepanel
+  \node[tint=accent, anchor=north west, text width=58mm] at (7.0,0.41) {%
+    \textbf{Resource}: anything the tool must ask the operating system for: a file, a network address,
+    a program, an environment variable.\\[3pt]
+    \textbf{Access}: one use of a resource. Every access needs permission.};
+  \node[anchor=north west, align=left] at (7.0,-2.8) {%
+    \hb{\texttt{tid}}\enspace known from the arguments\\[4pt]
+    \ha{\texttt{ticket}}\enspace known only after A1 runs};
+  \node[card, anchor=south west, text width=56mm] at (7.0,-5.39)
+    {The user: closing tickets is fine, but \textbf{no emails to customers}.};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+\begin{frame}{In order: the critical question comes after two writes}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.1cm}
+\begin{tikzpicture}[fig]
+  \codepanel
+  \shadelines{1}{11}{execc!9}
+  \shadelines{8}{10}{alertc!14}
+  \stopline{12}
+  \node[lbl, anchor=north west] at (7.0,0.41) {\textbf{Each question when the tool reaches it}};
+  \draw[hair, line width=1pt] (7.23,-0.4) -- (7.23,-2.95);
+  \node[qn=accent] at (7.23,-0.4) {Q1};
+  \node[anchor=west] at (7.5,-0.4) {\textbf{A1} read {\scriptsize\texttt{/srv/open/T-42.json}}};
+  \node[anchor=east] at (13.15,-0.4) {\cmark};
+  \node[lbl, anchor=west] at (7.5,-0.78) {the tool reads the ticket};
+  \node[qn=accent] at (7.23,-1.25) {Q2};
+  \node[anchor=west] at (7.5,-1.25) {\textbf{A2} write {\scriptsize\texttt{/srv/closed/T-42.json}}};
+  \node[anchor=east] at (13.15,-1.25) {\cmark};
+  \node[lbl, anchor=west, text=alertc] at (7.5,-1.63) {archive written: cannot be undone};
+  \node[qn=accent] at (7.23,-2.1) {Q3};
+  \node[anchor=west] at (7.5,-2.1) {\textbf{A3} delete {\scriptsize\texttt{/srv/open/T-42.json}}};
+  \node[anchor=east] at (13.15,-2.1) {\cmark};
+  \node[lbl, anchor=west, text=alertc] at (7.5,-2.48) {open ticket deleted: cannot be undone};
+  \node[qn=alertc] at (7.23,-2.95) {Q4};
+  \node[anchor=west] at (7.5,-2.95) {\textbf{A4} write {\scriptsize\texttt{/var/mail/T-42.eml}}};
+  \node[anchor=east] at (13.15,-2.95) {\xmark};
+  \node[lbl, anchor=west, text=alertc] at (7.5,-3.33) {\textbf{the critical question}: the user says no};
+  \node[tint=alertc, anchor=south west, text width=58mm] at (7.0,-5.39)
+    {\textbf{Before the critical question:} 3 permissions granted, \textbf{2 writes performed}. Nothing can
+     be undone.};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+% ================================================================== our idea
+\section{Our idea}
+
+\begin{frame}{Out of order: the critical question comes before any write}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.1cm}
+\begin{tikzpicture}[fig]
+  \codepanel
+  \shadelines{1}{7}{execc!9}
+  \stopline{8}
+  \node[lbl, anchor=north west] at (7.0,0.41) {\textbf{Each question as soon as it is ready}};
+  \node[lbl, anchor=west] at (7.0,-0.08) {BEFORE THE TOOL RUNS};
+  \draw[hair, line width=1pt] (7.23,-0.45) -- (7.23,-1.29);
+  \node[qn=accent] at (7.23,-0.45) {Q1};
+  \node[anchor=west] at (7.5,-0.45) {\textbf{A1} read {\scriptsize\texttt{/srv/open/T-42.json}}};
+  \node[anchor=east] at (13.15,-0.45) {\cmark};
+  \node[qn=accent] at (7.23,-0.87) {Q2};
+  \node[anchor=west] at (7.5,-0.87) {\textbf{A3} delete {\scriptsize\texttt{/srv/open/T-42.json}}};
+  \node[anchor=east] at (13.15,-0.87) {\cmark};
+  \node[qn=accent] at (7.23,-1.29) {Q3};
+  \node[anchor=west] at (7.5,-1.29) {\textbf{A5} write {\scriptsize\texttt{/log/audit}}};
+  \node[anchor=east] at (13.15,-1.29) {\cmark};
+  \node[anchor=west, text=execc] at (7.0,-1.74) {\textbf{The tool runs lines 1--7}; A1 is read};
+  \node[lbl, anchor=west] at (7.0,-2.16) {NOW READY: THEY NEED A1'S RESULT};
+  \draw[hair, line width=1pt] (7.23,-2.55) -- (7.23,-2.97);
+  \node[qn=accent] at (7.23,-2.55) {Q4};
+  \node[anchor=west] at (7.5,-2.55) {\textbf{A2} write {\scriptsize\texttt{/srv/closed/T-42.json}}};
+  \node[anchor=east] at (13.15,-2.55) {\cmark};
+  \node[qn=alertc] at (7.23,-2.97) {Q5};
+  \node[anchor=west] at (7.5,-2.97) {\textbf{A4} write {\scriptsize\texttt{/var/mail/T-42.eml}}};
+  \node[anchor=east] at (13.15,-2.97) {\xmark};
+  \node[lbl, anchor=west, text=alertc] at (7.5,-3.35) {\textbf{the critical question}: the tool stops at line 8};
+  \node[tint=accent, anchor=south west, text width=58mm] at (7.0,-5.39)
+    {\textbf{Before the critical question: 0 writes.} The user stops the tool before it changes
+     anything.};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+\begin{frame}{The decision plane drives the execution plane}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.1cm}
+\begin{tikzpicture}[fig]
+  \codepanel
+  \shadelines{1}{7}{execc!9}
+  \stopline{8}
+  \node[pill=accent] at (8.6,0.25) {Decision plane};
+  \node[pill=execc]  at (11.6,0.25) {Execution plane};
+  \draw[hair, line width=1pt, dashed] (8.6,0.0) -- (8.6,-5.3);
+  \draw[hair, line width=1pt, dashed] (11.6,0.0) -- (11.6,-5.3);
+  \node[card, align=center] at (8.6,-0.6) {asks A1, A3, A5 \cmark};
+  \draw[flow, draw=execc] (8.6,-1.35) -- node[above, lbl]{run until a result} (11.6,-1.35);
+  \node[card, align=center] at (11.6,-2.0) {runs to line 7};
+  \draw[flow, draw=accent] (11.6,-2.85) -- node[above, lbl]{result(A1): the ticket} (8.6,-2.85);
+  \node[card, align=center] at (8.6,-3.5) {asks A2 \cmark\ A4 \xmark};
+  \draw[flow, draw=alertc] (8.6,-4.35) -- node[above, lbl, text=alertc]{refuse} (11.6,-4.35);
+  \node[tint=alertc, align=center] at (11.6,-5.0) {stops at line 8};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+% ================================================================== design
+\section{Design}
+
+\begin{frame}{Inside the analysis: each value is known or unknown}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.1cm}
+\begin{tikzpicture}[fig,
+    codechip/.style={draw=hair, fill=soft, rounded corners=2pt, inner xsep=3pt, inner ysep=2.5pt,
+                     anchor=west, font=\codefont, text width=53mm, align=left},
+    lno/.style={anchor=east, font=\fontsize{6.5}{8}\selectfont\ttfamily, text=muted},
+    walk/.style={anchor=west, text width=37mm, align=left},
+    outp/.style={anchor=west}]
+  % column heads
+  \node[lbl, anchor=west, font=\scriptsize\bfseries] at (0.45,0.05) {CODE (FROM \texttt{close\_ticket})};
+  \node[lbl, anchor=west, font=\scriptsize\bfseries] at (6.8,0.05)  {THE WALK};
+  \node[lbl, anchor=west, font=\scriptsize\bfseries] at (11.4,0.05) {OUTPUT};
+  % five lines of the program, what the walk decides, and what it emits
+  \foreach \y/\n in {-0.6/2, -1.35/5, -2.1/6, -2.85/11, -3.6/16} {
+    \node[lno] at (0.38,\y) {\n};
+    \draw[flow] (6.05,\y) -- (6.75,\y);
+    \draw[flow] (10.7,\y) -- (11.35,\y);
+  }
+  \node[codechip] at (0.45,-0.6)  {\hb{src}~~= f"/srv/open/\{\hb{tid}\}.json"};
+  \node[codechip] at (0.45,-1.35) {\kw{with} \acc{open}(\hb{src}) \kw{as} f:};
+  \node[codechip] at (0.45,-2.1)  {\ha{ticket} = json.load(f)};
+  \node[codechip] at (0.45,-2.85) {\kw{if not} \ha{ticket}["opt\_out"]:};
+  \node[codechip] at (0.45,-3.6)  {\kw{return} "closed"};
+  \node[walk] at (6.8,-0.6)  {\hb{known} from \texttt{tid}};
+  \node[walk] at (6.8,-1.35) {catalog: a \textbf{file} access};
+  \node[walk] at (6.8,-2.1)  {\ha{unknown}: waits for L5};
+  \node[walk] at (6.8,-2.85) {\ha{unknown} test: walk both};
+  \node[walk] at (6.8,-3.6)  {the call can end here};
+  \node[outp] at (11.4,-0.6)  {\textcolor{muted}{no record}};
+  \node[outp] at (11.4,-1.35) {\chipc{accent}{Access record}\enspace{\scriptsize\color{muted}L5}};
+  \node[outp] at (11.4,-2.1)  {\textcolor{muted}{no record}};
+  \node[outp] at (11.4,-2.85) {\chipc{amber}{Condition record}\enspace{\scriptsize\color{muted}L11}};
+  \node[outp] at (11.4,-3.6)  {\chipc{muted}{Exit record}\enspace{\scriptsize\color{muted}L16}};
+  % the catalog: kinds of resource, not function names
+  \node[anchor=west] at (0,-4.32)
+    {{\footnotesize\bfseries Catalog of resources}\quad
+     \rchip{Files}\ \rchip{Network}\ \rchip{Subprocesses}\ \rchip{Environment variables}\ \rchip{Databases}};
+  \node[anchor=north west, align=left, font=\scriptsize, text=muted] at (0,-4.75)
+    {Other calls: the tool's own code is walked into, pure functions computed, the rest asked as unknown.\\
+     The walk reads Python's syntax tree (\texttt{ast.parse}), never runs the tool, and runs again after each result.};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+\begin{frame}{The records of \texttt{close\_ticket("T-42")}}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.1cm}
+\begin{tikzpicture}[fig,
+    strip/.style={card, anchor=north west, text width=58mm, minimum height=8.1mm, inner sep=3pt,
+                  font=\scriptsize}]
+  \codepanel
+  \node[strip] at (7.0,0.41)
+    {\chipc{accent}{Access}\enspace\textbf{L5}\enspace\texttt{file::read}\hfill\textcolor{accent}{\textbf{ask now}}\\
+     \texttt{/srv/open/T-42.json}};
+  \node[strip] at (7.0,-0.47)
+    {\chipc{accent}{Access}\enspace\textbf{L8}\enspace\texttt{file::write}\hfill\textcolor{amber}{\textbf{waits for L5}}\\
+     \texttt{/srv/closed/T-42.json}\enspace\textcolor{muted}{data from L5}};
+  \node[strip] at (7.0,-1.35)
+    {\chipc{accent}{Access}\enspace\textbf{L10}\enspace\texttt{file::delete}\hfill\textcolor{accent}{\textbf{ask now}}\\
+     \texttt{/srv/open/T-42.json}};
+  \node[strip] at (7.0,-2.23)
+    {\chipc{amber}{Condition}\enspace\textbf{L11}\hfill\textcolor{amber}{\textbf{waits for L5}}\\
+     \texttt{not ticket["opt\_out"]}};
+  \node[strip] at (7.0,-3.11)
+    {\chipc{accent}{Access}\enspace\textbf{L12}\enspace\texttt{file::write}\hfill\textcolor{amber}{\textbf{waits for L5}}\\
+     \texttt{/var/mail/T-42.eml}\enspace\textcolor{muted}{if L11, data L5}};
+  \node[strip] at (7.0,-3.99)
+    {\chipc{accent}{Access}\enspace\textbf{L14}\enspace\texttt{file::write}\hfill\textcolor{accent}{\textbf{ask now}}\\
+     \texttt{/log/audit}\enspace\textcolor{muted}{data known}};
+  \node[strip, minimum height=5.5mm] at (7.0,-4.87)
+    {\chipc{muted}{Exit}\enspace\textbf{L16}\enspace return\hfill\textcolor{muted}{always}};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+\begin{frame}{The ordering rule: ask what is ready, run in order}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.1cm}
+\begin{tikzpicture}[fig]
+  % the loop
+  \node[card, anchor=north west, text width=74mm] (s1) at (0.75,0.3)
+    {\textbf{\textcolor{accent}{1}\enspace Analyse} with the results so far: each record, and the accesses
+     whose results it needs.};
+  \node[card, anchor=north west, text width=74mm] (s2) at (0.75,-1.45)
+    {\textbf{\textcolor{accent}{2}\enspace Decide every ready record}, in program order.\\
+     \textcolor{muted}{Ready: every access it needs has been performed.}\\[3pt]
+     Cedar forbids \textcolor{muted}{\faArrowRight}\ \textcolor{alertc}{stop the call}\\
+     Cedar permits \textcolor{muted}{\faArrowRight}\ allowed\\
+     neither \textcolor{muted}{\faArrowRight}\ \textbf{ask the user}; a no stops the call};
+  \node[card, anchor=north west, text width=74mm] (s3) at (0.75,-4.55)
+    {\textbf{\textcolor{execc}{3}\enspace Run the tool} in program order, up to the next access that is not
+     allowed yet.};
+  \draw[flow] (s1) -- (s2);
+  \draw[flow] (s2) -- (s3);
+  \draw[flow, draw=execc] (s3.west) -- ++(-0.45,0) |- (s1.west);
+  \node[rotate=90, font=\scriptsize, text=execc] at (0.06,-2.71) {each new result};
+  % the example
+  \node[lbl, anchor=north west] at (9.1,0.3) {\textbf{On \texttt{close\_ticket("T-42")}}};
+  \node[card, anchor=north west, text width=50mm] at (9.1,-0.15)
+    {\textbf{Round 1}\enspace\textcolor{muted}{before the tool runs}\\[3pt]
+     ready: \Ac{1}\,\Ac{3}\,\Ac{5}\hfill all \cmark\\
+     \textcolor{muted}{A2 and A4 wait for A1's result}};
+  \node[anchor=north west, text=execc] at (9.1,-1.95) {\textbf{Run} lines 1--7: A1 is read};
+  \node[card, anchor=north west, text width=50mm] at (9.1,-2.55)
+    {\textbf{Round 2}\enspace\textcolor{muted}{after A1's result}\\[3pt]
+     ready: \Ac{2}\,\cmark\quad\Ac{4}\,\xmark\\
+     \textcolor{alertc}{the tool stops at line 8, before any write}};
+  \node[anchor=north west, text width=52mm, text=muted] at (9.1,-4.35)
+    {A question waits only for the results it needs; the tool waits only for permission.};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+\begin{frame}{System architecture}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.1cm}
+\begin{tikzpicture}[fig]
+  % left column: input, our catalog, resources
+  \node[card, text width=21mm] (inp) at (1.25,-0.85) {\textbf{Input}\\ tool source\\ and arguments};
+  \node[card, text width=21mm] (cat) at (1.25,-2.5)  {\textbf{Catalog}\\ of resources};
+  \node[card, text width=18mm] (res) at (1.075,-4.2) {\textbf{Resources}\\ files, network, programs};
+  % decision plane, with the analysis and the ordering
+  \draw[accent!60, line width=0.9pt, fill=accent!4, rounded corners=4pt] (3.3,0.3) rectangle (10.05,-2.95);
+  \node[anchor=north west, font=\footnotesize\bfseries, text=accent] at (3.45,0.2) {Decision plane};
+  \node[card, text width=24mm] (ana) at (4.75,-1.05) {\textbf{Analysis}\\ walks the code;\\ emits records};
+  \node[card, text width=25mm] (ord) at (8.55,-1.3)
+    {\textbf{Ordering}\\ checks Cedar first; asks the user only if no permit and no forbid};
+  % execution plane
+  \draw[execc!60, line width=0.9pt, fill=execc!5, rounded corners=4pt] (3.45,-3.7) rectangle (10.05,-4.7);
+  \node[align=center, text width=62mm] at (6.75,-4.2)
+    {\textbf{\textcolor{execc}{Execution plane}}: runs the tool in program order, only as far as allowed};
+  % right column: policy, user, what a yes stores
+  \node[card, text width=32mm] (pol) at (12.6,-0.4) {\textbf{Cedar policy}\\ permits and forbids};
+  \node[card, text width=32mm] (usr) at (12.6,-1.8) {\textbf{User}\\ answers yes or no};
+  \node[tint=okgreen, text width=32mm] (sto) at (12.6,-4.0)
+    {\textbf{On yes, stored}\\ a Cedar permit and a manifest line, used by later calls};
+  % arrows: each at least 6 mm long, each label in a clear gap
+  \draw[flow] (inp.east) -- (inp.east -| ana.west);
+  \draw[flow] (ana.east) -- node[above, lbl]{records} (ana.east -| ord.west);
+  \draw[->, densely dashed, line width=0.7pt, draw=muted] (cat.east) -| node[pos=0.75, right, lbl]{lookup} (ana.south);
+  \draw[<->, line width=0.8pt, draw=muted] (ord.east |- pol.west) -- node[pos=0.58, above, lbl]{check} (pol.west);
+  \draw[<->, line width=0.8pt, draw=muted] (ord.east |- usr.west) -- node[pos=0.58, above, lbl]{ask} (usr.west);
+  \draw[flow, draw=okgreen] (usr.south) -- node[right, lbl]{yes} (sto.north);
+  \draw[flow, draw=accent] (4.9,-2.95) -- node[right, lbl]{when to run, how far} (4.9,-3.7);
+  \draw[flow, draw=execc] (9.0,-3.7) -- node[right, lbl]{results} (9.0,-2.95);
+  \draw[flow, draw=execc] (3.45,-4.2) -- node[above, lbl]{performs} (res.east);
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+\begin{frame}{What a yes stores}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.1cm}
+\begin{tikzpicture}[fig]
+  \node[card, anchor=north west, text width=78mm, font=\ttfamily\fontsize{7}{8.6}\selectfont] (perm) at (0,0.1) {%
+    {\sffamily\footnotesize\bfseries Cedar permit}\enspace{\sffamily\scriptsize\color{muted} the yes to A2, line 8}\\[3pt]
+    @unfurl("answer")\\
+    @session("s-slides")\\
+    @where("close\_ticket.py:8")\\
+    permit (\\
+    \ind{2}principal == slangGraph::User::"alice",\\
+    \ind{2}action == slangGraph::Action::"file::write",\\
+    \ind{2}resource\\
+    ) when \{\\
+    \ind{2}context.tool == slangGraph::Tool::"close\_ticket" \&\&\\
+    \ind{2}resource.selector == "/srv/closed/T-42.json"\\
+    \};};
+  \node[anchor=north west, text width=80mm] at (0,-4.35)
+    {\textbf{One permit per yes}: this user, this tool, this exact object. Cedar checks it before the
+     next question, so the same access is not asked again.};
+  \node[card, anchor=north west, text width=54mm, font=\ttfamily\fontsize{7}{8.6}\selectfont] (man) at (8.6,0.1) {%
+    {\sffamily\footnotesize\bfseries Manifest}\enspace{\sffamily\scriptsize\color{muted} after five yeses}\\[3pt]
+    tool close\_ticket \{\\
+    \ind{2}runs inprocess\\
+    \ind{2}file read @\{unfurl\_1\} need\\
+    \ind{2}file delete @\{unfurl\_2\} need\\
+    \ind{2}file write @\{unfurl\_3\} need\\
+    \ind{2}file write @\{unfurl\_4\} need\\
+    \ind{2}file write @\{unfurl\_5\} need\\
+    \ind{2}returns normal\\
+    \}\\[3pt]
+    {\color{muted}unfurl\_1 = /srv/open/T-42.json\\
+    unfurl\_2 = /srv/open/T-42.json\\
+    unfurl\_3 = /log/audit\\
+    unfurl\_4 = /srv/closed/T-42.json\\
+    unfurl\_5 = /var/mail/T-42.eml}};
+  \node[anchor=north west, text width=56mm] at (8.6,-5.2)
+    {\textbf{The tool's accesses}, for review (with a \texttt{class file} declaration).};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+
+
+
+% ================================================================== results
+\section{Results}
+
+\begin{frame}{The engine on \texttt{close\_ticket("T-42")}: three runs}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.0cm}
+\begin{tikzpicture}[fig,
+    qline/.style={anchor=west},
+    mk/.style={anchor=east},
+    subt/.style={anchor=north west, text width=40mm, align=left, font=\scriptsize, text=muted},
+    outc/.style={anchor=south west, text width=40mm, align=left}]
+  % panels and header bands
+  \foreach \x in {0, 4.9, 9.8} {
+    \draw[draw=hair, fill=soft, rounded corners=3pt] (\x,0.2) rectangle (\x+4.6,-5.2);
+    \fill[ink, rounded corners=3pt] (\x,0.2) rectangle (\x+4.6,-0.4);
+    \fill[ink] (\x,-0.25) rectangle (\x+4.6,-0.4);
+  }
+  \node[font=\small\bfseries, text=white] at (2.3,-0.1)  {No to the email};
+  \node[font=\small\bfseries, text=white] at (7.2,-0.1)  {Customer opted out};
+  \node[font=\small\bfseries, text=white] at (12.1,-0.1) {Yes to everything};
+  % panel 1
+  \node[subt] at (0.2,-0.6) {ticket open; the user refuses the email};
+  \node[qline] at (0.25,-1.55) {\textbf{Q1}\enspace\Ac{1} read};    \node[mk] at (4.35,-1.55) {\cmark};
+  \node[qline] at (0.25,-1.97) {\textbf{Q2}\enspace\Ac{3} delete};  \node[mk] at (4.35,-1.97) {\cmark};
+  \node[qline] at (0.25,-2.39) {\textbf{Q3}\enspace\Ac{5} audit};   \node[mk] at (4.35,-2.39) {\cmark};
+  \node[qline] at (0.25,-2.81) {\textbf{Q4}\enspace\Ac{2} archive}; \node[mk] at (4.35,-2.81) {\cmark};
+  \node[qline] at (0.25,-3.23) {\textbf{Q5}\enspace\Ac{4} email};   \node[mk] at (4.35,-3.23) {\xmark};
+  \node[outc] at (0.2,-5.05) {\textbf{Stopped before any write.} Only the ticket was read.};
+  % panel 2
+  \node[subt] at (5.1,-0.6) {the ticket says \texttt{opt\_out}};
+  \node[qline] at (5.15,-1.55) {\textbf{Q1}\enspace\Ac{1} read};    \node[mk] at (9.25,-1.55) {\cmark};
+  \node[qline] at (5.15,-1.97) {\textbf{Q2}\enspace\Ac{3} delete};  \node[mk] at (9.25,-1.97) {\cmark};
+  \node[qline] at (5.15,-2.39) {\textbf{Q3}\enspace\Ac{5} audit};   \node[mk] at (9.25,-2.39) {\cmark};
+  \node[qline] at (5.15,-2.81) {\textbf{Q4}\enspace\Ac{2} archive}; \node[mk] at (9.25,-2.81) {\cmark};
+  \node[outc] at (5.1,-5.05) {\textbf{The email is never asked}: after the read, its condition is false.};
+  % panel 3
+  \node[subt] at (10.0,-0.6) {every answer is yes};
+  \node[qline] at (10.05,-1.55) {\textbf{Q1}\enspace\Ac{1} read};    \node[mk] at (14.15,-1.55) {\cmark};
+  \node[qline] at (10.05,-1.97) {\textbf{Q2}\enspace\Ac{3} delete};  \node[mk] at (14.15,-1.97) {\cmark};
+  \node[qline] at (10.05,-2.39) {\textbf{Q3}\enspace\Ac{5} audit};   \node[mk] at (14.15,-2.39) {\cmark};
+  \node[qline] at (10.05,-2.81) {\textbf{Q4}\enspace\Ac{2} archive}; \node[mk] at (14.15,-2.81) {\cmark};
+  \node[qline] at (10.05,-3.23) {\textbf{Q5}\enspace\Ac{4} email};   \node[mk] at (14.15,-3.23) {\cmark};
+  \node[outc] at (10.0,-5.05) {\textbf{The call completes}; five permits are stored for these objects.};
+\end{tikzpicture}
+\end{adjustbox}
+\par\smallskip
+{\scriptsize\color{muted} Real engine and real Cedar, on this program, in a temporary folder.}
+\end{frame}
+
+% ================================================================== discussion
+\section{Discussion}
+
+\begin{frame}{Limit: a chain of reads falls back to program order}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.1cm}
+\begin{tikzpicture}[fig,
+    hdr/.style={lbl, anchor=west, font=\scriptsize\bfseries},
+    cell/.style={anchor=west}]
+  % the program: each read names the object of the next access
+  \node[cl] (E1) at (1.05,0.00)  {\kw{def} escalate(\hb{tid}):};
+  \node[cl] (E2) at (1.05,-0.34) {\ind{4}\acc{os.remove}(f"/lock/\{\hb{tid}\}")};
+  \node[cl] (E3) at (1.05,-0.68) {\ind{4}\ha{owner} = \acc{open}(f"/ticket/\{\hb{tid}\}").read()};
+  \node[cl] (E4) at (1.05,-1.02) {\ind{4}\ha{boss} = \acc{open}(f"/user/\{\ha{owner}\}").read()};
+  \node[cl] (E5) at (1.05,-1.36) {\ind{4}\acc{open}(f"/mail/\{\ha{boss}\}", "w").write(\hb{tid})};
+  \foreach \n/\y in {1/0.00, 2/-0.34, 3/-0.68, 4/-1.02, 5/-1.36}
+    \node[lnum] at (0.93,\y) {\n};
+  \node[atag] (U1) at (0.27,-0.34) {A1};
+  \node[atag] (U2) at (0.27,-0.68) {A2};
+  \node[atag] (U3) at (0.27,-1.02) {A3};
+  \node[atag] (U4) at (0.27,-1.36) {A4};
+  \begin{scope}[on background layer]
+    \node[draw=hair, fill=soft, rounded corners=4pt, inner xsep=6pt, inner ysep=6pt,
+          fit=(E1)(E3)(E4)(E5)(U1)(U4)] {};
+  \end{scope}
+  % what it does
+  \node[anchor=north west, text width=55mm, align=left] at (8.75,0.42)
+    {\texttt{escalate("T-7")} deletes the lock, reads who owns the ticket, reads that owner's manager, and
+     emails the manager.\\[4pt]
+     {\scriptsize\hb{\texttt{tid}} known from the arguments\quad \ha{\texttt{owner}}, \ha{\texttt{boss}} known
+      only after a read}};
+  % when each question can be asked
+  \node[hdr] at (0,-2.4)   {QUESTION};
+  \node[hdr] at (6.0,-2.4) {IN ORDER: ALREADY RUN};
+  \node[hdr] at (9.6,-2.4) {OURS: ALREADY RUN};
+  \draw[hair, line width=0.6pt] (0,-2.6) -- (14.4,-2.6);
+  \begin{scope}[on background layer]
+    \fill[okgreen!10, rounded corners=2pt] (9.5,-3.12) rectangle (12.9,-3.58);
+    \fill[amber!12, rounded corners=2pt]   (9.5,-3.62) rectangle (12.9,-4.58);
+  \end{scope}
+  \node[cell] at (0,-2.85)   {\Ac{1}\enspace delete {\scriptsize\texttt{/lock/T-7}}};
+  \node[cell] at (6.0,-2.85) {\textcolor{muted}{nothing}};
+  \node[cell] at (9.6,-2.85) {\textcolor{muted}{nothing}};
+  \node[cell] at (0,-3.35)   {\Ac{2}\enspace read {\scriptsize\texttt{/ticket/T-7}}};
+  \node[cell] at (6.0,-3.35) {\chipc{alertc}{A1}};
+  \node[cell] at (9.6,-3.35) {\textcolor{muted}{nothing}};
+  \node[cell, text=okgreen] at (13.0,-3.35) {\textbf{earlier}};
+  \node[cell] at (0,-3.85)   {\Ac{3}\enspace read {\scriptsize\texttt{/user/\{owner\}}}};
+  \node[cell] at (6.0,-3.85) {\chipc{alertc}{A1}\,\chipc{muted}{A2}};
+  \node[cell] at (9.6,-3.85) {\chipc{alertc}{A1}\,\chipc{muted}{A2}};
+  \node[cell, text=amber] at (13.0,-3.85) {\textbf{same}};
+  \node[cell] at (0,-4.35)   {\chipc{alertc}{A4}\enspace write {\scriptsize\texttt{/mail/\{boss\}}}\enspace
+                              {\scriptsize\color{alertc} critical}};
+  \node[cell] at (6.0,-4.35) {\chipc{alertc}{A1}\,\chipc{muted}{A2}\,\chipc{muted}{A3}};
+  \node[cell] at (9.6,-4.35) {\chipc{alertc}{A1}\,\chipc{muted}{A2}\,\chipc{muted}{A3}};
+  \node[cell, text=amber] at (13.0,-4.35) {\textbf{same}};
+  % why
+  \node[anchor=north west, text width=144mm, align=left] at (0,-4.75)
+    {A3 needs A2's result, A4 needs A3's: each waits until the tool runs that far, in program order.
+     After round 1 we ask exactly when in order would, so the email comes after the delete.};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+\begin{frame}{Other limits}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.0cm}
+\begin{tikzpicture}[fig,
+    lim/.style={card, anchor=north west, text width=62mm, minimum height=26mm}]
+  \node[lim] at (0,0)
+    {{\small\bfseries\color{alertc} No undo}\\[4pt]
+     A no ends the whole call. What the tool has already performed stays done: the engine rolls
+     nothing back.};
+  \node[lim] at (7.2,0)
+    {{\small\bfseries\color{ink} Soundness}\\[4pt]
+     The analysis can miss accesses: hidden calls on the tool's own objects, open defects. Nothing at
+     run time catches what it misses.};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+\begin{frame}{Summary}
+\centering
+\begin{adjustbox}{max width=\linewidth, max totalheight=6.0cm}
+\begin{tikzpicture}[fig,
+    take/.style={card, anchor=north west, text width=39mm, minimum height=30mm, align=left}]
+  \node[take] at (0,0)
+    {{\Large\bfseries\color{accent} 1}\\[4pt] {\small\bfseries Ask early}\\[3pt]
+     Each question as soon as everything it shows is known.};
+  \node[take] at (4.85,0)
+    {{\Large\bfseries\color{execc} 2}\\[4pt] {\small\bfseries Run in order}\\[3pt]
+     The tool runs in program order, only as far as the decision plane allows.};
+  \node[take] at (9.7,0)
+    {{\Large\bfseries\color{okgreen} 3}\\[4pt] {\small\bfseries Stop early}\\[3pt]
+     The critical question comes before the writes, so a no stops the tool in time.};
+\end{tikzpicture}
+\end{adjustbox}
+\end{frame}
+
+\begin{frame}[plain, noframenumbering]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[night] (current page.south west) rectangle (current page.north east);
+    \node[text=white, font=\fontsize{30}{34}\selectfont\bfseries] at ([yshift=0.4cm]current page.center) {Questions?};
+    \node[text=white!65!night, font=\small] at ([yshift=-0.6cm]current page.center) {Ask early, run in order.};
+  \end{tikzpicture}
+\end{frame}
+
+\end{document}

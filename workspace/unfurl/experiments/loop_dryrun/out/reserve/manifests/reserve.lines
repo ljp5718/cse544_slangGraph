@@ -1,0 +1,4 @@
+db open /srv/shop/stock.db need
+db write /srv/shop/stock.db need
+file write /srv/shop/orders/sku-7.json need
+file write /srv/shop/backorders.txt need
