@@ -1774,3 +1774,20 @@ original examples gave like a crafted AIMessage and so on. just 2-3 examples wou
 - **Documents:** a README section listing the three examples; docs/tests.md.
 - **Each example removes its folder and its session; nothing is left in /tmp.**
 - **Result:** 1526 tests, OK (123 s).
+
+## 2026-12-18: what decision 40 checks for a path a policy allows, written down
+
+The user asked whether the matrix also checks the reads example 3's policy allows ("no code change for now"), then:
+"for now, we can just capture this in the design.md".
+
+- **Probed** with example 3's policy and forbid, through `call_tool`:
+  - a read the policy allows: no question;
+  - the same path replaced by another file between calls: the new file read, with no question;
+  - a symbolic link from docs/ into secrets/: refused by the forbid, with no question;
+  - a second name (hard link) of the secret in docs/: asked, with the note "has 2 names";
+  - for contrast, a file answered yes and then replaced: asked again.
+- **Written down:** the table and what follows from it are under decision 40 in DESIGN.md, after its limits. The
+  option of recording what was at a policy-allowed path at its first use is listed under "Not decided here".
+- **Also done:** the examples were committed as f076efdb4. The 3573 old `slanggraph-cedar-artifacts-*` folders in
+  /tmp, dated 2026-11-27 to 2026-12-10 and left by slangGraph's authorizer in earlier runs, were deleted at the user's
+  request.

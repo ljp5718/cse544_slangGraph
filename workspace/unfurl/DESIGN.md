@@ -774,13 +774,35 @@ time of use, TOCTOU).
         (`sqlite3.connect`), have no single handle. They are checked again just before the call, made by name, and
         listed in `Execution.by_name`. A write such a call made is known only by looking again afterwards.
       - A policy that permits a folder covers whatever is moved into it.
+    - **A path a policy allows.** On 2026-12-18 the user asked whether the matrix checks the reads that example 3's
+      policy allows. It was probed with that example's policy and forbid, with no code change.
+      - The matrix compares a use with what a yes recorded. A path a policy allows gets no question, so nothing is
+        recorded for it.
+      - At the use, the rule for it is `hold.at_use`: go on when the file has one name, and ask when it has more.
+
+      | Case | What happened |
+      | --- | --- |
+      | `docs/guide.txt`, which the policy allows | read, with no question |
+      | the same path, replaced by another file between two calls | the new file read, with no question |
+      | `docs/link.txt`, a symbolic link to `secrets/key.txt` | refused by the forbid, with no question: the decision is on the path the link leads to |
+      | `docs/hard.txt`, a second name of `secrets/key.txt` | asked, with the note "has 2 names"; a no refused it |
+      | for contrast, `notes/todo.txt` after a yes, then replaced | asked again, with the note "changed since it was allowed" |
+
+      So, for a path a policy allows:
+      - What holds: the link rule, the rule for a file with more than one name, and hold, decide, act within a call.
+      - What does not: across calls, a different file at an allowed name is used with no question. That is the limit
+        above. The policy is a statement about names, and decision 40 adds checks only where a yes recorded a file.
     - **Not decided here:**
       - descriptors a program receives from another process (the user's idea: decide at the first use);
       - empty standard input for programs that are not stepped;
       - deciding a hard link's creation as a read and a write of its source (audit defect P3);
       - a read of a file that was there when approved and is gone at the use: cell ③, so it is asked today, although
         the read can only fail (offered 2026-12-17);
-      - pinning only what was analysed (T9).
+      - pinning only what was analysed (T9);
+      - recording what was at a path a policy allows, at its first use, and asking when a later call finds another file
+        there (the second case in the table above). The cost would be a question each time an allowed file is
+        legitimately replaced, such as an updated document. Offered 2026-12-18; the user: "for now, we can just capture
+        this in the design.md".
     - Built in Phase D (§9).
 
 Decision 41 came on 2026-12-18, from reading a kept session folder. What a call actually did was only in memory,
